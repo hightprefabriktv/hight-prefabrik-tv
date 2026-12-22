@@ -56,16 +56,28 @@ async function user(req,e,required=true){
 }
 function safeOrderId(s){return typeof s==='string'&&/^HT[0-9a-f]{24}$/.test(s)}
 function publicOrder(o){return {id:o.id,amount:o.amount,status:o.status,created_at:o.created_at,label:o.label};}
+// Ne journalise jamais les secrets, URL d'appel, corps de réponses ni erreurs brutes.
+// Le code de diagnostic est limité à une catégorie ou au statut HTTP.
+function externalFailure(code,msg){const err=new HttpError(502,msg);err.externalCode=code;throw err;}
 async function remote(url,options={}){
- let res;try{res=await fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(20000)})}catch{fail(502,'Service externe temporairement inaccessible. Réessayez plus tard.');}
- let data;try{data=await res.json()}catch{fail(502,'Réponse inattendue du service externe.');}
- if(!res.ok)fail(502,'Le service externe a refusé la requête. Vérifiez les paramètres et les autorisations.');
- return data;
+ let controller,timer;
+ try{
+  try{controller=new AbortController();timer=setTimeout(()=>controller.abort(),20000);}
+  catch{externalFailure('timeout_setup_failed','Impossible de configurer le délai réseau.');}
+  let res;
+  try{res=await fetch(url,{...options,redirect:'manual',signal:controller.signal});}
+  catch{externalFailure(controller.signal.aborted?'timeout':'network_error','Service externe temporairement inaccessible. Réessayez plus tard.');}
+  // Aucun suivi de redirection : n'envoyons jamais des identifiants vers un autre hôte.
+  if(res.status>=300&&res.status<400)externalFailure('http_'+res.status,'Redirection inattendue du service externe.');
+  if(!res.ok)externalFailure('http_'+res.status,'Le service externe a refusé la requête. Vérifiez les paramètres et les autorisations.');
+  let data;try{data=await res.json()}catch{externalFailure(controller.signal.aborted?'timeout':'invalid_json','Réponse inattendue du service externe.');}
+  return data;
+ }finally{if(timer!==undefined)clearTimeout(timer);}
 }
 async function cpAuth(e){
  needReady(e);
- let d;try{d=await remote(CP+'/v1/oauth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({api_key:e.CINETPAY_API_KEY,api_password:e.CINETPAY_API_PASSWORD})});}catch{fail(502,'Connexion CinetPay Sandbox impossible. Vérifiez les identifiants, les autorisations et la liste blanche IP. Aucun nouveau paiement n’a été lancé par cette opération.');}
- if(typeof d?.access_token!=='string'||!d.access_token)fail(502,'Authentification CinetPay Sandbox non confirmée.');
+ let d;try{d=await remote(CP+'/v1/oauth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({api_key:e.CINETPAY_API_KEY,api_password:e.CINETPAY_API_PASSWORD})});}catch(err){externalFailure(err?.externalCode||'auth_error','Connexion CinetPay Sandbox impossible. Vérifiez les identifiants, les autorisations et la liste blanche IP. Aucun nouveau paiement n’a été lancé par cette opération.');}
+ if(typeof d?.access_token!=='string'||!d.access_token)externalFailure('auth_not_confirmed','Authentification CinetPay Sandbox non confirmée.');
  return d.access_token;
 }
 async function paymentCall(e,path,method='GET',payload,authenticatedToken){
@@ -83,7 +95,7 @@ async function stream(e,uid,token=false){
  if(!/^[a-f0-9]{32}$/.test(uid)||!/^[a-f0-9]{32}$/i.test(e.CF_ACCOUNT_ID||''))fail(503,'Configuration vidéo incomplète.');
  const path='https://api.cloudflare.com/client/v4/accounts/'+e.CF_ACCOUNT_ID+'/stream/'+uid+(token?'/token':'');
  const d=await remote(path,{method:token?'POST':'GET',headers:{Authorization:'Bearer '+e.CF_STREAM_TOKEN,'Content-Type':'application/json'},...(token?{body:JSON.stringify({exp:now()+3600,downloadable:false})}:{})});
- if(d.success!==true||!d.result)fail(502,'Cloudflare Stream ne confirme pas la vidéo.');
+ if(d?.success!==true||!d.result)externalFailure('stream_not_confirmed','Cloudflare Stream ne confirme pas la vidéo.');
  return d.result;
 }
 async function checkProtected(e,uid){
@@ -123,7 +135,8 @@ async function api(req,e,u){
   const checks=configChecks(e);
   checks.DB=db;
   const failedChecks=Object.keys(checks).filter(k=>!checks[k]);
-  return reply({service:'HIGHT PREFABRIK TV',mode:'sandbox',database:db,episodes,sandboxEnabled:failedChecks.length===0,diagnosticVersion:'v2.1',...(failedChecks.length?{failedChecks}:{})});
+  const authPepperStatus=typeof e.AUTH_PEPPER!=='string'||e.AUTH_PEPPER.length===0?'absent':e.AUTH_PEPPER.length<32?'too_short':'ok';
+  return reply({service:'HIGHT PREFABRIK TV',mode:'sandbox',database:db,episodes,sandboxEnabled:failedChecks.length===0,diagnosticVersion:'v2.3',...(failedChecks.length?{failedChecks,...(!checks.AUTH_PEPPER?{authPepperStatus}:{})}: {})});
  }
  if(path==='/api/catalog'&&method==='GET'){
   if(!e.DB)fail(503,'Catalogue serveur en cours de configuration.');
@@ -170,6 +183,30 @@ async function api(req,e,u){
   return reply({ok:true},200,{'Set-Cookie':sessionCookie('',0)});
  }
  const account=await user(req,e);
+ // Diagnostic privé, sans création de commande, sans lecture de contenu vidéo.
+ if(path==='/api/diagnostic-services'&&method==='GET'){
+  await rate(e,'services-diagnostic',account.id,4,300);
+  const first=await sql(e,'SELECT id,stream_uid FROM episodes WHERE active=1 ORDER BY sort LIMIT 1').first();
+  async function probe(fn){
+   try{await fn();return {ok:true};}
+   catch(err){
+    const external=err?.externalCode;
+    // Ne renvoie que des codes contrôlés, aucune donnée issue du fournisseur.
+    const code=typeof external==='string'&&/^(http_[1-5][0-9]{2}|timeout|network_error|timeout_setup_failed|invalid_json|stream_not_confirmed|auth_error|auth_not_confirmed)$/.test(external)
+      ?external:err instanceof HttpError&&err.status===409?'video_not_ready_or_protected'
+      :err instanceof HttpError&&err.status===503?'video_configuration_incomplete':'unexpected_error';
+    return {ok:false,reason:code};
+   }
+  }
+  const [streamCheck,cinetpayCheck]=await Promise.all([
+   first?probe(()=>checkProtected(e,first.stream_uid)):Promise.resolve({ok:false,reason:'no_active_episode'}),
+   probe(()=>cpAuth(e))
+  ]);
+  return reply({diagnosticVersion:'v2.3',mode:'sandbox',sampleEpisode:first?.id||null,
+   cloudflareStream:streamCheck,cinetpaySandboxAuth:cinetpayCheck,
+   runtime:{abortSignalTimeoutAvailable:typeof AbortSignal.timeout==='function'},
+   paymentCreated:false});
+ }
  if(path==='/api/checkout'&&method==='POST'){
   await rate(e,'checkout',account.id,10,3600);
   const b=await body(req);const ids=b.episodes;
@@ -222,8 +259,16 @@ async function api(req,e,u){
  }
  fail(404,'Route inconnue.');
 }
+// Outil local de génération : aucun secret n'est reçu ni journalisé côté serveur.
+const SECRET_HTML = "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HIGHT PREFABRIK TV — Générateur privé</title><style>body{margin:0;background:#111;color:#f4f2e9;font:17px system-ui,sans-serif}main{max-width:32rem;margin:8vh auto;padding:24px}h1{font-size:1.7rem;color:#e9c56a}p{line-height:1.5}button{display:block;background:#e9c56a;color:#141414;border:0;border-radius:10px;padding:16px 18px;font:600 1rem system-ui;width:100%;margin:16px 0}button.secondary{background:#282828;color:#fff;border:1px solid #444}input{box-sizing:border-box;width:100%;background:#191919;color:#e9c56a;padding:12px;border:1px solid #555;border-radius:8px;font-size:16px}#status{min-height:3em;color:#bde7b9}small{color:#c5c5c5}</style></head><body><main><h1>Générateur de secret privé</h1><p>Pour <strong>AUTH_PEPPER</strong>, générez une valeur aléatoire de 64 caractères. Le code est créé dans votre navigateur et n'est jamais envoyé au serveur.</p><button id=\"generate\">Générer et copier le secret</button><input id=\"secret\" type=\"password\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Secret généré\" readonly><button class=\"secondary\" id=\"reveal\">Afficher pour copier manuellement</button><p id=\"status\" role=\"status\" aria-live=\"polite\">Aucun secret généré.</p><small>Collez le secret uniquement dans la valeur chiffrée AUTH_PEPPER de Cloudflare. Ne faites pas de capture de cette page. Conservez-le dans votre gestionnaire de mots de passe.</small></main><script src=\"/outil-secret.js\" defer></script></body></html>";
+const SECRET_JS = "'use strict';\nconst input=document.getElementById('secret'), status=document.getElementById('status');\ndocument.getElementById('generate').addEventListener('click',async()=>{\n try{\n  const bytes=crypto.getRandomValues(new Uint8Array(32));\n  const secret=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');\n  input.type='password';input.value=secret;\n  try{await navigator.clipboard.writeText(secret);status.textContent='64 caractères générés et copiés. Ouvrez Cloudflare et collez le secret.';}\n  catch{status.textContent='64 caractères générés. Utilisez le bouton Afficher puis une pression longue pour copier manuellement.';}\n }catch{status.textContent='Génération sécurisée indisponible. Utilisez un gestionnaire de mots de passe.';}\n});\ndocument.getElementById('reveal').addEventListener('click',()=>{\n if(!input.value){status.textContent='Générez d’abord un secret.';return;}\n input.type=input.type==='password'?'text':'password';\n document.getElementById('reveal').textContent=input.type==='text'?'Masquer le secret':'Afficher pour copier manuellement';\n if(input.type==='text'){input.focus();input.select();}\n});";
+const localToolHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
 export default {async fetch(req,e){
  const u=new URL(req.url);
+ if(u.origin===ORIGIN && req.method==='GET'){
+  if(u.pathname==='/outil-secret')return new Response(SECRET_HTML,{headers:{...localToolHeaders,'Content-Type':'text/html; charset=utf-8'}});
+  if(u.pathname==='/outil-secret.js')return new Response(SECRET_JS,{headers:{...localToolHeaders,'Content-Type':'application/javascript; charset=utf-8'}});
+ }
  // Empêche les déploiements de prévisualisation de réutiliser les vrais services et secrets.
  if(u.pathname.startsWith('/api/')){
   try{
