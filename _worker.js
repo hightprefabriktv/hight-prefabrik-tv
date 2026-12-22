@@ -58,8 +58,40 @@ function safeOrderId(s){return typeof s==='string'&&/^HT[0-9a-f]{24}$/.test(s)}
 function publicOrder(o){return {id:o.id,amount:o.amount,status:o.status,created_at:o.created_at,label:o.label};}
 // Ne journalise jamais les secrets, URL d'appel, corps de réponses ni erreurs brutes.
 // Le code de diagnostic est limité à une catégorie ou au statut HTTP.
-function externalFailure(code,msg){const err=new HttpError(502,msg);err.externalCode=code;throw err;}
-async function remote(url,options={}){
+function externalFailure(code,msg,detail){const err=new HttpError(502,msg);err.externalCode=code;err.externalDetail=detail;throw err;}
+// Authentification CinetPay : catégoriser uniquement des indices fixes, sans renvoyer
+// ni journaliser le texte, les en-têtes bruts, les identifiants, ou les adresses IP.
+async function authRejection(res){
+ if(res.headers.get('cf-mitigated')==='challenge')return 'edge_challenge';
+ const kind=(res.headers.get('content-type')||'').toLowerCase();
+ if(kind.includes('text/html'))return 'html_rejection';
+ if(!res.body)return 'empty_rejection';
+ let reader;
+ try{
+  reader=res.body.getReader();
+  const decoder=new TextDecoder();
+  let size=0,raw='';
+  while(true){
+   const {value,done}=await reader.read();if(done)break;
+   size+=value.byteLength;if(size>16384)return 'large_rejection';
+   raw+=decoder.decode(value,{stream:true});
+  }
+  raw+=decoder.decode();
+  if(!raw.trim())return 'empty_rejection';
+  if(/^\s*</.test(raw))return 'html_rejection';
+  let d;try{d=JSON.parse(raw)}catch{return 'other_rejection';}
+  if(!d||typeof d!=='object')return 'json_rejection';
+  const fields=[d.code,d.error_code,d.error,d.message,d.description,d.error_description,d.detail,d.error?.code,d.error?.message,d.error?.description];
+  if(fields.some(x=>x===2011||x==='2011'))return 'provider_code_2011';
+  const msg=fields.filter(x=>typeof x==='string').join(' ').toLowerCase();
+  if(/(?:whitelist|white.?list|allow.?list|liste blanche|ip.{0,50}(?:not allowed|denied|unauthori[sz]ed|forbidden|blocked|not authori[sz]ed|non autoris|interdit|refus)|(?:blocked|unauthori[sz]ed|invalid|forbidden|non autoris).{0,30}(?:ip address|adresse ip))/.test(msg))return 'ip_restriction_reported';
+  if(/invalid.credentials|invalid.api.key|invalid.password|incorrect.password|invalid.client|identifiants?.{0,30}incorrect|mot de passe.{0,30}incorrect/.test(msg))return 'credentials_rejected';
+  if(/disabled.account|account.disabled|account.blocked|account.suspended|compte.{0,25}(?:bloqu|suspend|désactiv)/.test(msg))return 'account_restriction_reported';
+  return 'json_rejection';
+ }catch{return 'unreadable_rejection';}
+ finally{if(reader){try{await reader.cancel()}catch{}}}
+}
+async function remote(url,options={},inspectAuth=false){
  let controller,timer;
  try{
   try{controller=new AbortController();timer=setTimeout(()=>controller.abort(),20000);}
@@ -69,14 +101,14 @@ async function remote(url,options={}){
   catch{externalFailure(controller.signal.aborted?'timeout':'network_error','Service externe temporairement inaccessible. Réessayez plus tard.');}
   // Aucun suivi de redirection : n'envoyons jamais des identifiants vers un autre hôte.
   if(res.status>=300&&res.status<400)externalFailure('http_'+res.status,'Redirection inattendue du service externe.');
-  if(!res.ok)externalFailure('http_'+res.status,'Le service externe a refusé la requête. Vérifiez les paramètres et les autorisations.');
+  if(!res.ok)externalFailure('http_'+res.status,'Le service externe a refusé la requête. Vérifiez les paramètres et les autorisations.',inspectAuth?await authRejection(res):undefined);
   let data;try{data=await res.json()}catch{externalFailure(controller.signal.aborted?'timeout':'invalid_json','Réponse inattendue du service externe.');}
   return data;
  }finally{if(timer!==undefined)clearTimeout(timer);}
 }
 async function cpAuth(e){
  needReady(e);
- let d;try{d=await remote(CP+'/v1/oauth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({api_key:e.CINETPAY_API_KEY,api_password:e.CINETPAY_API_PASSWORD})});}catch(err){externalFailure(err?.externalCode||'auth_error','Connexion CinetPay Sandbox impossible. Vérifiez les identifiants, les autorisations et la liste blanche IP. Aucun nouveau paiement n’a été lancé par cette opération.');}
+ let d;try{d=await remote(CP+'/v1/oauth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({api_key:e.CINETPAY_API_KEY,api_password:e.CINETPAY_API_PASSWORD})},true);}catch(err){externalFailure(err?.externalCode||'auth_error','Connexion CinetPay Sandbox impossible. Vérifiez les identifiants, les autorisations et la liste blanche IP. Aucun nouveau paiement n’a été lancé par cette opération.',err?.externalDetail);}
  if(typeof d?.access_token!=='string'||!d.access_token)externalFailure('auth_not_confirmed','Authentification CinetPay Sandbox non confirmée.');
  return d.access_token;
 }
@@ -136,7 +168,7 @@ async function api(req,e,u){
   checks.DB=db;
   const failedChecks=Object.keys(checks).filter(k=>!checks[k]);
   const authPepperStatus=typeof e.AUTH_PEPPER!=='string'||e.AUTH_PEPPER.length===0?'absent':e.AUTH_PEPPER.length<32?'too_short':'ok';
-  return reply({service:'HIGHT PREFABRIK TV',mode:'sandbox',database:db,episodes,sandboxEnabled:failedChecks.length===0,diagnosticVersion:'v2.3',...(failedChecks.length?{failedChecks,...(!checks.AUTH_PEPPER?{authPepperStatus}:{})}: {})});
+  return reply({service:'HIGHT PREFABRIK TV',mode:'sandbox',database:db,episodes,sandboxEnabled:failedChecks.length===0,diagnosticVersion:'v2.4',...(failedChecks.length?{failedChecks,...(!checks.AUTH_PEPPER?{authPepperStatus}:{})}: {})});
  }
  if(path==='/api/catalog'&&method==='GET'){
   if(!e.DB)fail(503,'Catalogue serveur en cours de configuration.');
@@ -195,14 +227,15 @@ async function api(req,e,u){
     const code=typeof external==='string'&&/^(http_[1-5][0-9]{2}|timeout|network_error|timeout_setup_failed|invalid_json|stream_not_confirmed|auth_error|auth_not_confirmed)$/.test(external)
       ?external:err instanceof HttpError&&err.status===409?'video_not_ready_or_protected'
       :err instanceof HttpError&&err.status===503?'video_configuration_incomplete':'unexpected_error';
-    return {ok:false,reason:code};
+    const detail=err?.externalDetail;
+    return {ok:false,reason:code,...(typeof detail==='string'&&/^(edge_challenge|html_rejection|empty_rejection|large_rejection|other_rejection|json_rejection|provider_code_2011|ip_restriction_reported|credentials_rejected|account_restriction_reported|unreadable_rejection)$/.test(detail)?{detail}:{})};
    }
   }
   const [streamCheck,cinetpayCheck]=await Promise.all([
    first?probe(()=>checkProtected(e,first.stream_uid)):Promise.resolve({ok:false,reason:'no_active_episode'}),
    probe(()=>cpAuth(e))
   ]);
-  return reply({diagnosticVersion:'v2.3',mode:'sandbox',sampleEpisode:first?.id||null,
+  return reply({diagnosticVersion:'v2.4',mode:'sandbox',sampleEpisode:first?.id||null,
    cloudflareStream:streamCheck,cinetpaySandboxAuth:cinetpayCheck,
    runtime:{abortSignalTimeoutAvailable:typeof AbortSignal.timeout==='function'},
    paymentCreated:false});
