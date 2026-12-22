@@ -1,5 +1,5 @@
 // HIGHT PREFABRIK TV — serveur Cloudflare Pages, pilote Sandbox uniquement.
-// API CinetPay v1, structure vérifiée dans cinetpay-js 0.1.1.
+// API CinetPay v1, environnement Sandbox imposé côté serveur.
 // Aucun secret et aucun identifiant vidéo dans le dépôt.
 const ORIGIN = 'https://hight-prefabrik-tv.pages.dev';
 const STREAM = 'customer-msdlpr4p1v42wwrs.cloudflarestream.com';
@@ -15,7 +15,18 @@ class HttpError extends Error { constructor(status,msg){super(msg);this.status=s
 const fail = (status,msg) => {throw new HttpError(status,msg)};
 const clean = x => typeof x === 'string' ? x.trim() : '';
 const same = (a,b) => {if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;};
-const ready = e => e.SANDBOX_ENABLED==='true' && /^sk_test_/.test(e.CINETPAY_API_KEY||'') && !!e.CINETPAY_API_PASSWORD && !!e.CF_ACCOUNT_ID && !!e.CF_STREAM_TOKEN && (e.TEST_ACCESS_CODE||'').length>=16 && (e.AUTH_PEPPER||'').length>=32 && !!e.DB;
+// Diagnostic de configuration : contrôles booléens seulement, jamais les valeurs ni les longueurs réelles.
+const configChecks = e => ({
+ SANDBOX_ENABLED: e.SANDBOX_ENABLED==='true',
+ CINETPAY_API_KEY: /^sk_test_/.test(e.CINETPAY_API_KEY||''),
+ CINETPAY_API_PASSWORD: !!e.CINETPAY_API_PASSWORD,
+ CF_ACCOUNT_ID: /^[a-f0-9]{32}$/i.test(e.CF_ACCOUNT_ID||''),
+ CF_STREAM_TOKEN: !!e.CF_STREAM_TOKEN,
+ TEST_ACCESS_CODE: (e.TEST_ACCESS_CODE||'').length>=16,
+ AUTH_PEPPER: (e.AUTH_PEPPER||'').length>=32,
+ DB: !!e.DB
+});
+const ready = e => Object.values(configChecks(e)).every(Boolean);
 const needReady = e => {if(!ready(e))fail(503,'Les essais de paiement ne sont pas encore configurés. Aucun débit.');};
 async function body(req){
  if(!(req.headers.get('content-type')||'').startsWith('application/json'))fail(415,'Format JSON requis.');
@@ -53,17 +64,19 @@ async function remote(url,options={}){
 }
 async function cpAuth(e){
  needReady(e);
- const d=await remote(CP+'/v1/oauth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({api_key:e.CINETPAY_API_KEY,api_password:e.CINETPAY_API_PASSWORD})});
- if(typeof d.access_token!=='string'||!d.access_token)fail(502,'Authentification CinetPay Sandbox non confirmée.');
+ let d;try{d=await remote(CP+'/v1/oauth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({api_key:e.CINETPAY_API_KEY,api_password:e.CINETPAY_API_PASSWORD})});}catch{fail(502,'Connexion CinetPay Sandbox impossible. Vérifiez les identifiants, les autorisations et la liste blanche IP. Aucun nouveau paiement n’a été lancé par cette opération.');}
+ if(typeof d?.access_token!=='string'||!d.access_token)fail(502,'Authentification CinetPay Sandbox non confirmée.');
  return d.access_token;
 }
-async function paymentCall(e,path,method='GET',payload){
- const token=await cpAuth(e);
+async function paymentCall(e,path,method='GET',payload,authenticatedToken){
+ const token=authenticatedToken||await cpAuth(e);
  return remote(CP+path,{method,headers:{'Accept':'application/json','Content-Type':'application/json',Authorization:'Bearer '+token},...(payload?{body:JSON.stringify(payload)}:{})});
 }
 function checkoutURL(s){
  let u;try{u=new URL(s)}catch{fail(502,'URL de paiement non valide.');}
- if(u.protocol!=='https:'||u.username||u.password||u.port||!(u.hostname==='cinetpay.net'||u.hostname.endsWith('.cinetpay.net')))fail(502,'URL de paiement hors Sandbox.');
+ // La Sandbox est imposée par l'API .net et la clé sk_test_, pas par le domaine du guichet.
+ // Le SDK officiel montre aussi gateway.cinetpay.com.
+ if(u.protocol!=='https:'||u.username||u.password||u.port||!(u.hostname==='cinetpay.net'||u.hostname.endsWith('.cinetpay.net')||u.hostname==='gateway.cinetpay.com'))fail(502,'Adresse du guichet CinetPay non reconnue. Vérifiez la commande dans votre bibliothèque.');
  return u.href;
 }
 async function stream(e,uid,token=false){
@@ -81,7 +94,7 @@ async function checkProtected(e,uid){
 function verifiedStatus(o,p){
  // Le statut v1 documenté identifie la commande + la transaction mais ne renvoie pas systématiquement montant/devise.
  // Le prix est fixé lors de la création par le serveur et jamais fourni par le navigateur.
- if(p.merchant_transaction_id!==o.id||p.transaction_id!==o.provider_id)fail(502,'Identifiants CinetPay incohérents. Aucun accès accordé.');
+ if(!p||p.merchant_transaction_id!==o.id||typeof p.transaction_id!=='string'||!p.transaction_id||(o.provider_id&&p.transaction_id!==o.provider_id))fail(502,'Identifiants CinetPay incohérents. Aucun accès accordé.');
  if(p.amount!==undefined&&Number(p.amount)!==o.amount)fail(502,'Montant CinetPay incohérent. Aucun accès accordé.');
  if(p.currency!==undefined&&p.currency!=='XOF')fail(502,'Devise incohérente. Aucun accès accordé.');
  if(p.status==='SUCCESS'&&Number(p.code)===100)return 'SUCCESS';
@@ -89,23 +102,28 @@ function verifiedStatus(o,p){
  return 'PENDING';
 }
 async function reconcile(e,o){
- if(o.status==='SUCCESS'||o.status==='FAILED'||!o.provider_id)return publicOrder(o);
- const p=await paymentCall(e,'/v1/payment/'+encodeURIComponent(o.provider_id));
+ if(o.status==='SUCCESS'||o.status==='FAILED')return publicOrder(o);
+ // Le SDK accepte également l'identifiant marchand : récupère une initialisation interrompue.
+ const p=await paymentCall(e,'/v1/payment/'+encodeURIComponent(o.provider_id||o.id));
  const status=verifiedStatus(o,p);
  if(status==='SUCCESS'){
   // D1 batch atomique; rejouer le webhook ne livre pas deux fois les épisodes.
   await e.DB.batch([
-    sql(e,"UPDATE orders SET status='SUCCESS',paid_at=? WHERE id=? AND status IN ('PENDING','INITIALIZING')",now(),o.id),
+    sql(e,"UPDATE orders SET status='SUCCESS',paid_at=?,provider_id=COALESCE(provider_id,?) WHERE id=? AND status IN ('PENDING','INITIALIZING')",now(),p.transaction_id,o.id),
     sql(e,"INSERT OR IGNORE INTO entitlements(customer_id,episode_id,order_id) SELECT o.customer_id,i.episode_id,o.id FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.id=? AND o.status='SUCCESS'",o.id)
   ]);
- }else if(status==='FAILED')await sql(e,"UPDATE orders SET status='FAILED' WHERE id=? AND status='PENDING'",o.id).run();
+ }else if(status==='FAILED')await sql(e,"UPDATE orders SET status='FAILED',provider_id=COALESCE(provider_id,?) WHERE id=? AND status IN ('PENDING','INITIALIZING')",p.transaction_id,o.id).run();
+ else if(!o.provider_id)await sql(e,"UPDATE orders SET status='PENDING',provider_id=? WHERE id=? AND status='INITIALIZING' AND provider_id IS NULL",p.transaction_id,o.id).run();
  return publicOrder(await sql(e,'SELECT * FROM orders WHERE id=?',o.id).first());
 }
 async function api(req,e,u){
  const path=u.pathname, method=req.method;
  if(path==='/api/health'&&method==='GET'){
   let episodes=0,db=false;if(e.DB){try{episodes=(await sql(e,'SELECT COUNT(*) AS n FROM episodes WHERE active=1').first()).n;db=true;}catch{}}
-  return reply({service:'HIGHT PREFABRIK TV',mode:'sandbox',database:db,episodes,sandboxEnabled:ready(e)&&db});
+  const checks=configChecks(e);
+  checks.DB=db;
+  const failedChecks=Object.keys(checks).filter(k=>!checks[k]);
+  return reply({service:'HIGHT PREFABRIK TV',mode:'sandbox',database:db,episodes,sandboxEnabled:failedChecks.length===0,diagnosticVersion:'v2.1',...(failedChecks.length?{failedChecks}:{})});
  }
  if(path==='/api/catalog'&&method==='GET'){
   if(!e.DB)fail(503,'Catalogue serveur en cours de configuration.');
@@ -143,7 +161,9 @@ async function api(req,e,u){
  }
  if(path==='/api/me'&&method==='GET'){
   const account=await user(req,e,false);if(!account)return reply({user:null,owned:[],orders:[]});
-  return reply({user:{name:account.name,email:account.email},owned:(await list(e,'SELECT episode_id FROM entitlements WHERE customer_id=?',account.id)).map(x=>x.episode_id),orders:(await list(e,'SELECT * FROM orders WHERE customer_id=? ORDER BY created_at DESC LIMIT 30',account.id)).map(publicOrder)});
+  const recent=await list(e,'SELECT * FROM orders WHERE customer_id=? ORDER BY created_at DESC LIMIT 30',account.id);
+  const pending=await list(e,"SELECT i.episode_id,o.id AS order_id FROM order_items i JOIN orders o ON o.id=i.order_id WHERE o.customer_id=? AND o.status IN ('PENDING','INITIALIZING')",account.id);
+  return reply({user:{name:account.name,email:account.email},owned:(await list(e,'SELECT episode_id FROM entitlements WHERE customer_id=?',account.id)).map(x=>x.episode_id),orders:recent.map(publicOrder),pending});
  }
  if(path==='/api/logout'&&method==='POST'){
   const token=cookie(req);if(token)await sql(e,'DELETE FROM sessions WHERE hash=?',await sha(token)).run();
@@ -161,21 +181,27 @@ async function api(req,e,u){
   if((await list(e,'SELECT episode_id FROM entitlements WHERE customer_id=? AND episode_id IN ('+placeholders+')',account.id,...ids)).length)fail(409,'Un épisode est déjà dans votre bibliothèque.');
   const pending=await sql(e,"SELECT o.id FROM orders o JOIN order_items i ON i.order_id=o.id WHERE o.customer_id=? AND o.status IN ('PENDING','INITIALIZING') AND i.episode_id IN ("+placeholders+") LIMIT 1",account.id,...ids).first();
   if(pending)fail(409,'Une commande est déjà en cours pour un épisode choisi. Vérifiez-la dans Ma bibliothèque.');
-  for(const episode of episodes)await checkProtected(e,episode.stream_uid);
+  // Vérifier les vidéos et les identifiants marchands AVANT de réserver une commande.
+  // Une authentification impossible ne doit pas bloquer les épisodes.
+  await Promise.all(episodes.map(episode=>checkProtected(e,episode.stream_uid)));
+  const cpToken=await cpAuth(e);
   const amount={1:500,5:2000,10:4000}[ids.length],label=ids.length===1?'Un épisode':'Pack '+ids.length+' épisodes';
   const id='HT'+rand(12);
-  await e.DB.batch([sql(e,"INSERT INTO orders(id,customer_id,amount,label,status,created_at) VALUES (?,?,?,?,'INITIALIZING',?)",id,account.id,amount,label,now()),...ids.map(x=>sql(e,'INSERT INTO order_items(order_id,episode_id) VALUES (?,?)',id,x))]);
+  try{
+   await e.DB.batch([sql(e,"INSERT INTO orders(id,customer_id,amount,label,status,created_at) VALUES (?,?,?,?,'INITIALIZING',?)",id,account.id,amount,label,now()),...ids.map(x=>sql(e,'INSERT INTO order_items(order_id,episode_id) VALUES (?,?)',id,x))]);
+  }catch(err){if(String(err?.message).includes('episode already ordered'))fail(409,'Une commande existe déjà pour un épisode choisi. Vérifiez-la dans Ma bibliothèque.');throw err;}
   try{
    const parts=account.name.trim().split(/\s+/),first=parts[0],last=parts.slice(1).join(' ')||'Test';
-   const p=await paymentCall(e,'/v1/payment','POST',{currency:'XOF',merchant_transaction_id:id,amount,lang:'fr',designation:'HIGHT PREFABRIK TV - '+label,client_email:account.email,client_first_name:first.length>=2?first:'Test',client_last_name:last.length>=2?last:'Test',success_url:ORIGIN+'/?order='+id,failed_url:ORIGIN+'/?order='+id,notify_url:ORIGIN+'/api/notify',channel:'PUSH'});
+   const p=await paymentCall(e,'/v1/payment','POST',{currency:'XOF',merchant_transaction_id:id,amount,lang:'fr',designation:'HIGHT PREFABRIK TV - '+label,client_email:account.email,client_first_name:first.length>=2?first:'Test',client_last_name:last.length>=2?last:'Test',success_url:ORIGIN+'/?order='+id,failed_url:ORIGIN+'/?order='+id,notify_url:ORIGIN+'/api/notify',channel:'PUSH'},cpToken);
    if(p.merchant_transaction_id!==id||typeof p.transaction_id!=='string'||!p.transaction_id||typeof p.notify_token!=='string'||!p.notify_token)fail(502,'CinetPay n’a pas confirmé la création de commande.');
+   // Conserver les références même si le guichet est refusé : le statut reste vérifiable.
+   await sql(e,"UPDATE orders SET status=CASE WHEN status='INITIALIZING' THEN 'PENDING' ELSE status END,provider_id=?,notify_token=? WHERE id=? AND (provider_id IS NULL OR provider_id=?)",p.transaction_id,p.notify_token,id,p.transaction_id).run();
    const url=checkoutURL(p.payment_url);
-   await sql(e,"UPDATE orders SET status='PENDING',provider_id=?,notify_token=? WHERE id=?",p.transaction_id,p.notify_token,id).run();
    return reply({id,paymentUrl:url});
   }catch(err){
    // Ne pas supprimer une commande potentiellement créée chez CinetPay si le réseau a coupé.
-   // Vérification manuelle requise pour l'ordre INITIALIZING.
-   throw err instanceof HttpError?err:new HttpError(502,'Initialisation non confirmée. Vérifiez la commande avant de réessayer.');
+   // Une commande INITIALIZING est vérifiable par identifiant marchand.
+   throw new HttpError(502,(err instanceof HttpError?err.message:'Initialisation non confirmée.')+' Commande '+id+' : vérifiez dans Ma bibliothèque avant de réessayer.');
   }
  }
  if(path==='/api/status'&&method==='POST'){
