@@ -8,4 +8,4 @@ database_name = "hptv-sandbox"
 database_id = "fc0abeea-d7c1-42c6-a107-a68682c9ac01"
 
 [env.production.vars]
-SANDBOX_ENABLED = "false"
+SANDBOX_ENABLED = "true"
