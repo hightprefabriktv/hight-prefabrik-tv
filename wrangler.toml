@@ -1,0 +1,11 @@
+name = "hight-prefabrik-tv"
+pages_build_output_dir = "."
+compatibility_date = "2026-12-18"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "hptv-sandbox"
+database_id = "fc0abeea-d7c1-42c6-a107-a68682c9ac01"
+
+[env.production.vars]
+SANDBOX_ENABLED = "false"
