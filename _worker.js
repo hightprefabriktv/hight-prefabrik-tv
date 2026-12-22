@@ -123,8 +123,7 @@ async function api(req,e,u){
   const checks=configChecks(e);
   checks.DB=db;
   const failedChecks=Object.keys(checks).filter(k=>!checks[k]);
-  const authPepperStatus=typeof e.AUTH_PEPPER!=='string'||e.AUTH_PEPPER.length===0?'absent':e.AUTH_PEPPER.length<32?'too_short':'ok';
-  return reply({service:'HIGHT PREFABRIK TV',mode:'sandbox',database:db,episodes,sandboxEnabled:failedChecks.length===0,diagnosticVersion:'v2.2',...(failedChecks.length?{failedChecks,...(!checks.AUTH_PEPPER?{authPepperStatus}:{})}: {})});
+  return reply({service:'HIGHT PREFABRIK TV',mode:'sandbox',database:db,episodes,sandboxEnabled:failedChecks.length===0,diagnosticVersion:'v2.1',...(failedChecks.length?{failedChecks}:{})});
  }
  if(path==='/api/catalog'&&method==='GET'){
   if(!e.DB)fail(503,'Catalogue serveur en cours de configuration.');
@@ -223,16 +222,8 @@ async function api(req,e,u){
  }
  fail(404,'Route inconnue.');
 }
-// Outil local de génération : aucun secret n'est reçu ni journalisé côté serveur.
-const SECRET_HTML = "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>HIGHT PREFABRIK TV — Générateur privé</title><style>body{margin:0;background:#111;color:#f4f2e9;font:17px system-ui,sans-serif}main{max-width:32rem;margin:8vh auto;padding:24px}h1{font-size:1.7rem;color:#e9c56a}p{line-height:1.5}button{display:block;background:#e9c56a;color:#141414;border:0;border-radius:10px;padding:16px 18px;font:600 1rem system-ui;width:100%;margin:16px 0}button.secondary{background:#282828;color:#fff;border:1px solid #444}input{box-sizing:border-box;width:100%;background:#191919;color:#e9c56a;padding:12px;border:1px solid #555;border-radius:8px;font-size:16px}#status{min-height:3em;color:#bde7b9}small{color:#c5c5c5}</style></head><body><main><h1>Générateur de secret privé</h1><p>Pour <strong>AUTH_PEPPER</strong>, générez une valeur aléatoire de 64 caractères. Le code est créé dans votre navigateur et n'est jamais envoyé au serveur.</p><button id=\"generate\">Générer et copier le secret</button><input id=\"secret\" type=\"password\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Secret généré\" readonly><button class=\"secondary\" id=\"reveal\">Afficher pour copier manuellement</button><p id=\"status\" role=\"status\" aria-live=\"polite\">Aucun secret généré.</p><small>Collez le secret uniquement dans la valeur chiffrée AUTH_PEPPER de Cloudflare. Ne faites pas de capture de cette page. Conservez-le dans votre gestionnaire de mots de passe.</small></main><script src=\"/outil-secret.js\" defer></script></body></html>";
-const SECRET_JS = "'use strict';\nconst input=document.getElementById('secret'), status=document.getElementById('status');\ndocument.getElementById('generate').addEventListener('click',async()=>{\n try{\n  const bytes=crypto.getRandomValues(new Uint8Array(32));\n  const secret=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');\n  input.type='password';input.value=secret;\n  try{await navigator.clipboard.writeText(secret);status.textContent='64 caractères générés et copiés. Ouvrez Cloudflare et collez le secret.';}\n  catch{status.textContent='64 caractères générés. Utilisez le bouton Afficher puis une pression longue pour copier manuellement.';}\n }catch{status.textContent='Génération sécurisée indisponible. Utilisez un gestionnaire de mots de passe.';}\n});\ndocument.getElementById('reveal').addEventListener('click',()=>{\n if(!input.value){status.textContent='Générez d’abord un secret.';return;}\n input.type=input.type==='password'?'text':'password';\n document.getElementById('reveal').textContent=input.type==='text'?'Masquer le secret':'Afficher pour copier manuellement';\n if(input.type==='text'){input.focus();input.select();}\n});";
-const localToolHeaders={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"};
 export default {async fetch(req,e){
  const u=new URL(req.url);
- if(u.origin===ORIGIN && req.method==='GET'){
-  if(u.pathname==='/outil-secret')return new Response(SECRET_HTML,{headers:{...localToolHeaders,'Content-Type':'text/html; charset=utf-8'}});
-  if(u.pathname==='/outil-secret.js')return new Response(SECRET_JS,{headers:{...localToolHeaders,'Content-Type':'application/javascript; charset=utf-8'}});
- }
  // Empêche les déploiements de prévisualisation de réutiliser les vrais services et secrets.
  if(u.pathname.startsWith('/api/')){
   try{
