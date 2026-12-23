@@ -28,10 +28,47 @@ async function api(path,body){
 }
 function el(tag,txt,css){const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(css)n.className=css;return n;}
 function btn(label,fn,cls='btn'){const b=el('button',label,cls);b.type='button';b.addEventListener('click',fn);return b;}
-function show(title,desc){target.replaceChildren(el('h2',title));if(desc)target.append(el('p',desc));if(!modal.open)modal.showModal();}
+function show(title,desc){modal.classList.remove('series-dialog');target.replaceChildren(el('h2',title));if(desc)target.append(el('p',desc));if(!modal.open)modal.showModal();}
 function message(title,text){show(title,text);target.append(btn('Compris',()=>modal.close()));}
 function showError(e){message('Impossible de continuer',e.message||String(e));if(e.status===401&&enabled)target.append(btn('Se connecter',()=>auth('login'),'btn ghost'));}
 function waiting(button,task){return async()=>{if(button.disabled)return;button.disabled=true;try{await task()}catch(e){showError(e)}finally{button.disabled=false;}}}
+
+const synopses={
+ alice:'Alice découvre ses pouvoirs et retrouve sa véritable famille. Entrez dans un univers où magie, liens familiaux et forces mystérieuses se rencontrent.',
+ soweto:'Découvrez Les Rêves de Soweto, une série originale du catalogue HIGHT PREFABRIK TV.',
+ boris:'Entrez dans l’univers fantastique de Boris, l’héritier divin.',
+ dieux:'JP Gavra profite de sa piscine lorsque des divinités le projettent dans un monde inconnu. Une nouvelle vie commence, loin de ses repères.'
+};
+function savedEpisode(key){try{return localStorage.getItem('hptv:last:'+key)}catch{return null}}
+function episodeAction(e){if(owned.includes(e.id))play(e.id);else if(pendingFor(e.id))returned(pendingFor(e.id).order_id);else choose([e.id])}
+function seriesDetail(s){
+ const items=catalog.filter(e=>e.id.startsWith(s.key+'-')).sort((a,b)=>a.number-b.number);
+ show(s.name);modal.classList.add('series-dialog');
+ const cover=el('div',undefined,'cover detail-cover '+s.key);cover.append(el('span','HIGHT PREFABRIK TV · ORIGINAL'),el('strong',s.name));
+ const tags=el('p',s.genre+' · '+items.length+' épisode'+(items.length>1?'s':''),'detail-meta');
+ target.append(cover,tags,el('h3','Synopsis'),el('p',synopses[s.key]),el('h3','Épisodes'));
+ const grid=el('div',undefined,'episode-grid');
+ const last=items.find(e=>e.id===savedEpisode(s.key));
+ for(const e of items){
+  const available=owned.includes(e.id),pendingOrder=pendingFor(e.id);
+  const b=btn('',()=>episodeAction(e),'episode-tile'+(last?.id===e.id?' last-episode':''));
+  b.append(el('strong',String(e.number)),el('small',available?'▶ Lire':pendingOrder?'À vérifier':'500 FCFA'));
+  b.setAttribute('aria-label',e.title+' · '+(available?'Lire':pendingOrder?'Vérifier le paiement':'500 FCFA'));
+  if(last?.id===e.id)b.setAttribute('aria-current','true');
+  grid.append(b);
+ }
+ target.append(grid);
+ const resume=last||items[0];
+ if(resume){const actions=el('div',undefined,'detail-actions');actions.append(btn(last?'▶ Continuer · Épisode '+resume.number:'▶ Découvrir · Épisode '+resume.number,()=>episodeAction(resume)));target.append(actions)}
+ target.append(el('h3','Découvrez aussi'));
+ const related=el('div',undefined,'related-series');
+ for(const other of series.filter(x=>x.key!==s.key&&catalog.some(e=>e.id.startsWith(x.key+'-')))){
+  const b=btn('',()=>seriesDetail(other),'related-card cover '+other.key);
+  b.append(el('span','SÉRIE ORIGINALE'),el('strong',other.name));related.append(b);
+ }
+ target.append(related);
+}
+
 function render(){
  $('catalog').replaceChildren();
  for(const s of series){
@@ -39,9 +76,11 @@ function render(){
   const card=el('article',undefined,'series'),cover=el('div',undefined,'cover '+s.key);
   cover.append(el('span','SÉRIE ORIGINALE'),el('strong',s.name));card.append(cover);
   const info=el('div',undefined,'series-info');info.append(el('h3',s.name),el('p',s.genre+' · '+items.length+' épisode(s)'));
-  const list=el('div',undefined,'episode-list');
-  items.forEach(e=>{const b=btn('',()=>owned.includes(e.id)?play(e.id):pendingFor(e.id)?returned(pendingFor(e.id).order_id):choose([e.id]),'ep');b.append(el('span','Épisode '+e.number),el('span',owned.includes(e.id)?'▶ Lire':pendingFor(e.id)?'Vérifier':'500 FCFA'));b.disabled=startup;list.append(b)});
-  info.append(list);card.append(info);$('catalog').append(card);
+  const open=btn('Découvrir la série',()=>seriesDetail(s),'btn ghost discover');open.disabled=startup;
+  cover.tabIndex=0;cover.setAttribute('role','button');cover.setAttribute('aria-label','Découvrir '+s.name);
+  cover.addEventListener('click',()=>{if(!startup)seriesDetail(s)});
+  cover.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();if(!startup)seriesDetail(s)}});
+  info.append(open);card.append(info);$('catalog').append(card);
  }
  $('login').hidden=!!account;$('signup').hidden=!!account;$('logout').hidden=!account;
  if($('catalogMeta'))$('catalogMeta').textContent=series.filter(s=>catalog.some(e=>e.id.startsWith(s.key+'-'))).length+' séries · '+catalog.length+' épisodes';
@@ -88,7 +127,7 @@ async function library(){
  }catch(e){showError(e)}
 }
 async function play(id){
- if(!enabled){notReady();return}if(!account){auth('login',()=>play(id));return}try{const d=await api('play',{id});const url=validURL(d.url,'video');show(d.title);const f=el('iframe',undefined,'player');f.src=url;f.title=d.title;f.allow='accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;f.referrerPolicy='strict-origin';target.append(f);target.append(btn('Retour à ma bibliothèque',library,'btn ghost'));}catch(e){showError(e)}
+ if(!enabled){notReady();return}if(!account){auth('login',()=>play(id));return}try{const d=await api('play',{id});const url=validURL(d.url,'video');show(d.title);const f=el('iframe',undefined,'player');f.src=url;f.title=d.title;f.allow='accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;f.referrerPolicy='strict-origin';target.append(f);try{localStorage.setItem('hptv:last:'+id.split('-')[0],id)}catch{}target.append(btn('Retour à ma bibliothèque',library,'btn ghost'));}catch(e){showError(e)}
 }
 function clearReturn(id){const url=new URL(location.href);if(url.searchParams.get('order')===id){url.searchParams.delete('order');history.replaceState(null,'',url.pathname+url.search+url.hash);}}
 async function returned(id){
