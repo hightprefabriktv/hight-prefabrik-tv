@@ -1,0 +1,6 @@
+# Remplacer gateway.example.com par un nom DNS géré par le propriétaire.
+# Le certificat TLS public est géré automatiquement par Caddy.
+gateway.example.com {
+    reverse_proxy 127.0.0.1:8787
+    header Cache-Control "no-store"
+}

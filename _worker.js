@@ -3,7 +3,6 @@
 // Aucun secret et aucun identifiant vidéo dans le dépôt.
 const ORIGIN = 'https://hight-prefabrik-tv.pages.dev';
 const STREAM = 'customer-msdlpr4p1v42wwrs.cloudflarestream.com';
-const CP = 'https://api.cinetpay.net';
 const TTL = 7 * 86400;
 const enc = new TextEncoder();
 const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2,'0')).join('');
@@ -106,15 +105,32 @@ async function remote(url,options={},inspectAuth=false){
   return data;
  }finally{if(timer!==undefined)clearTimeout(timer);}
 }
+// L'adresse est configurée uniquement par l'administrateur, jamais par un client.
+// Aucun repli vers l'API directe : CinetPay exige l'IPv4 fixe du VPS.
+function gatewayOrigin(e){
+ try{
+  const u=new URL(e.CINETPAY_GATEWAY_URL);
+  if(u.protocol!=='https:'||u.username||u.password||u.port||u.pathname!=='/'||u.search||u.hash||
+     !/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/i.test(u.hostname)||
+     u.origin===ORIGIN||/(^|\.)cinetpay\.(net|co|com)$/i.test(u.hostname)||
+     !/^[a-f0-9]{64}$/.test(e.CINETPAY_GATEWAY_SECRET||''))return null;
+  return u.origin;
+ }catch{return null;}
+}
+async function cpRemote(e,path,options,inspectAuth=false){
+ const origin=gatewayOrigin(e);
+ if(!origin)externalFailure('gateway_not_configured','Passerelle Sandbox à IP fixe non configurée. Aucun nouveau paiement.');
+ return remote(origin+path,{...options,headers:{...options.headers,'X-HPTV-Gateway-Key':e.CINETPAY_GATEWAY_SECRET}},inspectAuth);
+}
 async function cpAuth(e){
  needReady(e);
- let d;try{d=await remote(CP+'/v1/oauth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({api_key:e.CINETPAY_API_KEY,api_password:e.CINETPAY_API_PASSWORD})},true);}catch(err){externalFailure(err?.externalCode||'auth_error','Connexion CinetPay Sandbox impossible. Vérifiez les identifiants, les autorisations et la liste blanche IP. Aucun nouveau paiement n’a été lancé par cette opération.',err?.externalDetail);}
+ let d;try{d=await cpRemote(e,'/v1/oauth/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({api_key:e.CINETPAY_API_KEY,api_password:e.CINETPAY_API_PASSWORD})},true);}catch(err){externalFailure(err?.externalCode||'auth_error',err?.externalCode==='gateway_not_configured'?err.message:'Connexion CinetPay Sandbox impossible. Vérifiez la passerelle, les identifiants et la liste blanche IP. Aucun nouveau paiement n’a été lancé par cette opération.',err?.externalDetail);}
  if(typeof d?.access_token!=='string'||!d.access_token)externalFailure('auth_not_confirmed','Authentification CinetPay Sandbox non confirmée.');
  return d.access_token;
 }
 async function paymentCall(e,path,method='GET',payload,authenticatedToken){
  const token=authenticatedToken||await cpAuth(e);
- return remote(CP+path,{method,headers:{'Accept':'application/json','Content-Type':'application/json',Authorization:'Bearer '+token},...(payload?{body:JSON.stringify(payload)}:{})});
+ return cpRemote(e,path,{method,headers:{'Accept':'application/json','Content-Type':'application/json',Authorization:'Bearer '+token},...(payload?{body:JSON.stringify(payload)}:{})});
 }
 function checkoutURL(s){
  let u;try{u=new URL(s)}catch{fail(502,'URL de paiement non valide.');}
@@ -168,7 +184,7 @@ async function api(req,e,u){
   checks.DB=db;
   const failedChecks=Object.keys(checks).filter(k=>!checks[k]);
   const authPepperStatus=typeof e.AUTH_PEPPER!=='string'||e.AUTH_PEPPER.length===0?'absent':e.AUTH_PEPPER.length<32?'too_short':'ok';
-  return reply({service:'HIGHT PREFABRIK TV',mode:'sandbox',database:db,episodes,sandboxEnabled:failedChecks.length===0,diagnosticVersion:'v2.4',...(failedChecks.length?{failedChecks,...(!checks.AUTH_PEPPER?{authPepperStatus}:{})}: {})});
+  return reply({service:'HIGHT PREFABRIK TV',mode:'sandbox',database:db,episodes,sandboxEnabled:failedChecks.length===0,diagnosticVersion:'v2.5',gatewayConfigured:!!gatewayOrigin(e),...(failedChecks.length?{failedChecks,...(!checks.AUTH_PEPPER?{authPepperStatus}:{})}: {})});
  }
  if(path==='/api/catalog'&&method==='GET'){
   if(!e.DB)fail(503,'Catalogue serveur en cours de configuration.');
@@ -224,7 +240,7 @@ async function api(req,e,u){
    catch(err){
     const external=err?.externalCode;
     // Ne renvoie que des codes contrôlés, aucune donnée issue du fournisseur.
-    const code=typeof external==='string'&&/^(http_[1-5][0-9]{2}|timeout|network_error|timeout_setup_failed|invalid_json|stream_not_confirmed|auth_error|auth_not_confirmed)$/.test(external)
+    const code=typeof external==='string'&&/^(http_[1-5][0-9]{2}|timeout|network_error|timeout_setup_failed|invalid_json|stream_not_confirmed|auth_error|auth_not_confirmed|gateway_not_configured)$/.test(external)
       ?external:err instanceof HttpError&&err.status===409?'video_not_ready_or_protected'
       :err instanceof HttpError&&err.status===503?'video_configuration_incomplete':'unexpected_error';
     const detail=err?.externalDetail;
@@ -235,7 +251,7 @@ async function api(req,e,u){
    first?probe(()=>checkProtected(e,first.stream_uid)):Promise.resolve({ok:false,reason:'no_active_episode'}),
    probe(()=>cpAuth(e))
   ]);
-  return reply({diagnosticVersion:'v2.4',mode:'sandbox',sampleEpisode:first?.id||null,
+  return reply({diagnosticVersion:'v2.5',mode:'sandbox',gatewayConfigured:!!gatewayOrigin(e),sampleEpisode:first?.id||null,
    cloudflareStream:streamCheck,cinetpaySandboxAuth:cinetpayCheck,
    runtime:{abortSignalTimeoutAvailable:typeof AbortSignal.timeout==='function'},
    paymentCreated:false});
@@ -309,7 +325,8 @@ export default {async fetch(req,e){
    return await api(req,e,u);
   }catch(err){return reply({error:err instanceof HttpError?err.message:'Erreur temporaire. Vérifiez la configuration serveur.'},err instanceof HttpError?err.status:500);}
  }
- if(u.pathname==='/_worker.js'||u.pathname.endsWith('.sql'))return new Response('Not found',{status:404});
+ if(u.pathname==='/_worker.js'||u.pathname.endsWith('.sql')||u.pathname==='/gateway'||u.pathname.startsWith('/gateway/'))return new Response('Not found',{status:404});
  return e.ASSETS.fetch(req);
 }};
-export {verifiedStatus,checkoutURL};
+export {verifiedStatus,checkoutURL,gatewayOrigin,cpRemote,cpAuth,paymentCall};
+
