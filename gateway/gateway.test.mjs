@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createGateway } from './server.mjs';
+import { request as transportRequest, checkRelay } from './verify.mjs';
+import http from 'node:http';
 import worker from '../_worker.js';
 import { gatewayOrigin, cpRemote, cpAuth, paymentCall, verifiedStatus } from '../_worker.js';
 
@@ -76,3 +78,33 @@ test('Worker : refuse un statut non authentique/cohérent et les fichiers passer
  assert.throws(()=>verifiedStatus(order,{...response,currency:'USD'}));
  assert.equal((await worker.fetch(new Request(SITE+'/gateway/server.mjs'),{})).status,404);
 });
+test('panne du fournisseur : réponse fermée, sans fuite et sans nouvelle tentative',async(t)=>{
+ let calls=0;
+ const server=createGateway({secret,upstream:async()=>{calls++;throw new Error('private-token-do-not-return')}});
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ t.after(()=>server.close());
+ const res=await fetch('http://127.0.0.1:'+server.address().port+'/v1/oauth/login',{
+  method:'POST',headers:{'x-hptv-gateway-key':secret,'content-type':'application/json'},body:JSON.stringify(login)
+ });
+ assert.equal(res.status,502);
+ assert.deepEqual(await res.json(),{error:'Sandbox gateway unavailable'});
+ assert.equal(calls,1);
+});
+test('vérificateur : ne transmet pas le secret lors d’une redirection',async(t)=>{
+ let targetCalls=0;
+ const target=http.createServer((req,res)=>{targetCalls++;res.end('unexpected')});
+ target.listen(0,'127.0.0.1');await once(target,'listening');t.after(()=>target.close());
+ const server=http.createServer((req,res)=>{res.writeHead(302,{location:'http://127.0.0.1:'+target.address().port+'/leak'});res.end()});
+ server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close());
+ const r=await transportRequest('http://127.0.0.1:'+server.address().port+'/health',{'X-HPTV-Gateway-Key':secret});
+ assert.equal(r.status,302);assert.equal(targetCalls,0);
+});
+test('vérificateur : vérifie le relais réel local sans contacter le fournisseur',async(t)=>{
+ let calls=0;
+ const server=createGateway({secret,upstream:async()=>{calls++;throw new Error('Aucun appel attendu')}});
+ server.listen(0,'127.0.0.1');await once(server,'listening');t.after(()=>server.close());
+ await checkRelay('http://127.0.0.1:'+server.address().port,secret);
+ assert.equal(calls,0);
+ await assert.rejects(checkRelay('http://127.0.0.1:'+server.address().port,'b'.repeat(64)),/ne confirme pas/);
+});
+
