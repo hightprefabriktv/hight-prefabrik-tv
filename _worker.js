@@ -1,3 +1,14 @@
+// Vidéos et titres fournis par le propriétaire le 26 décembre 2026.
+// Les UID ne constituent pas des autorisations de lecture : les contrôles signés restent obligatoires.
+const suppliedEpisodes=[{"id":"alice-1","series":"L’Héritière Magicienne","number":1,"title":"L’Héritière Magicienne — Saison 1 — Épisode 1","uid":"029115fd454b341386bd313607e4f614","sort":1},{"id":"cinquieme-1","series":"Le Cinquième Monde","number":1,"title":"Le Cinquième Monde","uid":"91d894d97b787c1f732190fd2b00127e","sort":110},{"id":"judith-1","series":"Judith la fille retrouvée","number":1,"title":"Judith la fille retrouvée","uid":"37b8e2c79c0284b61dccaddcd1cf8804","sort":120},{"id":"train-1","series":"Le Train du Masque d’Or","number":1,"title":"Le Train du Masque d’Or","uid":"8768e33e4b18b11cfa70679ff8df2562","sort":130},{"id":"royaume-1","series":"Le Royaume d’Or","number":1,"title":"Le Royaume d’Or","uid":"77810d1e12dc4d32a390d2076e88d899","sort":140},{"id":"reina-1","series":"Le Million de Reina","number":1,"title":"Le Million de Reina","uid":"ac9790a23a3fd52d887d1f94710ea24c","sort":150}];
+async function syncSuppliedEpisodes(e){
+ const rows=await list(e,'SELECT id,series,number,title,stream_uid,active FROM episodes');
+ const pending=suppliedEpisodes.filter(x=>!rows.some(r=>r.id===x.id&&r.series===x.series&&r.number===x.number&&r.title===x.title&&r.stream_uid===x.uid&&r.active===1));
+ if(!pending.length)return;
+ await e.DB.batch(pending.map(x=>sql(e,
+  'INSERT INTO episodes(id,series,number,title,stream_uid,sort,active) VALUES(?,?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET series=excluded.series,number=excluded.number,title=excluded.title,stream_uid=excluded.stream_uid,active=1',
+  x.id,x.series,x.number,x.title,x.uid,x.sort)));
+}
 // HIGHT PREFABRIK TV — serveur Cloudflare Pages, pilote Sandbox uniquement.
 // API CinetPay v1, environnement Sandbox imposé côté serveur.
 // Aucun secret et aucun identifiant vidéo dans le dépôt.
@@ -172,6 +183,7 @@ async function api(req,e,u){
  }
  if(path==='/api/catalog'&&method==='GET'){
   if(!e.DB)fail(503,'Catalogue serveur en cours de configuration.');
+  await syncSuppliedEpisodes(e);
   return reply({episodes:await list(e,'SELECT id,series,number,title FROM episodes WHERE active=1 ORDER BY sort'),sandboxEnabled:ready(e)});
  }
  needReady(e);

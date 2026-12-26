@@ -6,9 +6,12 @@ const series=[
  {key:'soweto',name:'Les Rêves de Soweto',count:2,genre:'Série originale',description:"Les Rêves de Soweto est une série originale de HIGHT PREFABRIK TV. Découvrez ses épisodes et poursuivez l’histoire dans l’ordre du catalogue."},
  {key:'boris',name:'BORIS : L’Héritier Divin',count:1,genre:'Fantastique',description:"Boris est au cœur d’une aventure fantastique placée sous le signe d’un héritage divin. Découvrez une série originale de HIGHT PREFABRIK TV, entre mystère et destinée."},
  {key:'dieux',name:'Le Savoir des Dieux',count:1,genre:'Fantastique · Côte d’Ivoire',description:"JP Gavrah, un homme aisé d’Abidjan, est entraîné par des divinités dans un autre monde. Auprès d’une tribu de femmes, ses connaissances modernes prennent une valeur nouvelle : il doit apprendre à les transmettre pour aider cette communauté."},
- {"key":"reina","name":"Un Million pour Reina","count":0,"genre":"Romance · Drame · Justice","presentationOnly":true,"description":"Reina, une jeune PDG, se déguise en mendiante pour tester la bonté de ses employés. Seul JP Gavrah lui tend la main, tandis que Tatiana et Hervé la méprisent. Sous une identité modeste, elle se rapproche de JP et de sa mère Christine. Entre sentiments, apparences et jalousies, la vérité menace de bouleverser leurs vies."},
- {"key":"judith","name":"Judith","count":0,"genre":"Drame familial · Secrets · Justice","presentationOnly":true,"description":"Élevée au village par Mama Awa, Judith retrouve son père, le riche Angelo Gué Deh. Avec l’aide de Samuel Koné, un auditeur courageux, elle affronte Roly et l’homme d’affaires Désiré Bamba, qui menacent l’entreprise familiale. Un micro dissimulé dans un collier pourrait faire éclater la vérité."},
- {"key":"sagajp","name":"La Saga JP Gavrah","count":0,"genre":"Aventure · Trésor · Mystère","presentationOnly":true,"description":"JP Gavrah, ancien voleur devenu mécanicien, fait équipe avec le collectionneur Angelo Gué Deh. Après avoir affronté Madame Koumba, une redoutable reine de la contrebande, ils suivent une carte vers une île mystérieuse. Entre Papa Léon, un vieil ermite, et le capitaine pirate Grand Tonton, leur quête du trésor devient une aventure périlleuse."}
+ {"key":"reina","name":"Le Million de Reina","count":1,"genre":"Romance · Drame · Justice","presentationOnly":false,"description":"Reina, une jeune PDG, se déguise en mendiante pour tester la bonté de ses employés. Seul JP Gavrah lui tend la main, tandis que Tatiana et Hervé la méprisent. Sous une identité modeste, elle se rapproche de JP et de sa mère Christine. Entre sentiments, apparences et jalousies, la vérité menace de bouleverser leurs vies.","neutralCover":true,"film":true},
+ {"key":"judith","name":"Judith la fille retrouvée","count":1,"genre":"Drame familial · Secrets · Justice","presentationOnly":false,"description":"Élevée au village par Mama Awa, Judith retrouve son père, le riche Angelo Gué Deh. Avec l’aide de Samuel Koné, un auditeur courageux, elle affronte Roly et l’homme d’affaires Désiré Bamba, qui menacent l’entreprise familiale. Un micro dissimulé dans un collier pourrait faire éclater la vérité.","neutralCover":true,"film":true},
+ {"key":"sagajp","name":"La Saga JP Gavrah","count":0,"genre":"Aventure · Trésor · Mystère","presentationOnly":true,"description":"JP Gavrah, ancien voleur devenu mécanicien, fait équipe avec le collectionneur Angelo Gué Deh. Après avoir affronté Madame Koumba, une redoutable reine de la contrebande, ils suivent une carte vers une île mystérieuse. Entre Papa Léon, un vieil ermite, et le capitaine pirate Grand Tonton, leur quête du trésor devient une aventure périlleuse."},
+ {"key":"cinquieme","name":"Le Cinquième Monde","count":1,"genre":"Production originale","neutralCover":true,"film":true,"description":"Découvrez « Le Cinquième Monde », une production HIGHT PREFABRIK TV. Le synopsis détaillé sera ajouté prochainement."},
+ {"key":"train","name":"Le Train du Masque d’Or","count":1,"genre":"Production originale","neutralCover":true,"film":true,"description":"Découvrez « Le Train du Masque d’Or », une production HIGHT PREFABRIK TV. Le synopsis détaillé sera ajouté prochainement."},
+ {"key":"royaume","name":"Le Royaume d’Or","count":1,"genre":"Production originale","neutralCover":true,"film":true,"description":"Découvrez « Le Royaume d’Or », une production HIGHT PREFABRIK TV. Le synopsis détaillé sera ajouté prochainement."}
 ];
 let catalog=series.flatMap(s=>Array.from({length:s.count},(_,i)=>({id:s.key+'-'+(i+1),series:s.name,number:i+1,title:s.name+' — Épisode '+(i+1)})));
 let enabled=false,account=null,owned=[],orders=[],pending=[],pendingIntent=null;
@@ -45,11 +48,16 @@ const episodeDescriptions={
  "soweto-1":{"title":"Épisode 1","season":1,"description":"Découvrez Les Rêves de Soweto avec ce premier épisode. Une production originale de HIGHT PREFABRIK TV, à retrouver dans votre catalogue de séries."},
  "soweto-2":{"title":"Épisode 2","season":1,"description":"Poursuivez Les Rêves de Soweto avec ce deuxième épisode. Pour suivre l’histoire dans l’ordre, découvrez d’abord l’épisode 1."},
  "boris-1":{"title":"Épisode 1","season":1,"description":"Entrez dans l’univers fantastique de Boris : L’Héritier Divin. Ce premier épisode vous invite à découvrir une aventure placée sous le signe du mystère et d’un héritage extraordinaire."},
- "dieux-1":{"title":"Épisode 1","season":1,"description":"Découvrez JP Gavrah, un homme aisé d’Abidjan dont le destin est bouleversé par l’intervention de divinités. Le Savoir des Dieux ouvre une aventure où les connaissances modernes rencontrent un autre monde."}
+ "dieux-1":{"title":"Épisode 1","season":1,"description":"Découvrez JP Gavrah, un homme aisé d’Abidjan dont le destin est bouleversé par l’intervention de divinités. Le Savoir des Dieux ouvre une aventure où les connaissances modernes rencontrent un autre monde."},
+ "cinquieme-1":{"title":"Le Cinquième Monde","film":true,"description":"Découvrez « Le Cinquième Monde », une production HIGHT PREFABRIK TV. Le synopsis détaillé sera ajouté prochainement."},
+ "train-1":{"title":"Le Train du Masque d’Or","film":true,"description":"Découvrez « Le Train du Masque d’Or », une production HIGHT PREFABRIK TV. Le synopsis détaillé sera ajouté prochainement."},
+ "royaume-1":{"title":"Le Royaume d’Or","film":true,"description":"Découvrez « Le Royaume d’Or », une production HIGHT PREFABRIK TV. Le synopsis détaillé sera ajouté prochainement."},
+ "judith-1":{"title":"Judith la fille retrouvée","film":true,"description":"Élevée au village par Mama Awa, Judith retrouve son père, le riche Angelo Gué Deh. Avec l’aide de Samuel Koné, un auditeur courageux, elle affronte Roly et l’homme d’affaires Désiré Bamba, qui menacent l’entreprise familiale. Un micro dissimulé dans un collier pourrait faire éclater la vérité."},
+ "reina-1":{"title":"Le Million de Reina","film":true,"description":"Reina, une jeune PDG, se déguise en mendiante pour tester la bonté de ses employés. Seul JP Gavrah lui tend la main, tandis que Tatiana et Hervé la méprisent. Sous une identité modeste, elle se rapproche de JP et de sa mère Christine. Entre sentiments, apparences et jalousies, la vérité menace de bouleverser leurs vies."}
 };
 function episodeDetails(id){
  const episode=catalog.find(e=>e.id===id),details=episodeDescriptions[id];if(!episode||!details)return;
- show(episode.series+' — Saison '+details.season+' — Épisode '+episode.number);
+ show(details.film?episode.series:episode.series+' — Saison '+details.season+' — Épisode '+episode.number);
  target.append(el('h3',details.title),el('p',details.description),el('p','Production : HIGHT PREFABRIK TV'),el('p','Prix : '+fmt(prices[1])));
  target.append(btn(owned.includes(id)?'▶ Lire l’épisode':pendingFor(id)?'Vérifier ma commande':'Choisir cet épisode',()=>owned.includes(id)?play(id):pendingFor(id)?returned(pendingFor(id).order_id):choose([id])));
 }
@@ -58,14 +66,14 @@ function render(){
  for(const s of series){
   const items=catalog.filter(e=>e.id.startsWith(s.key+'-'));if(!items.length&&!s.presentationOnly)continue;
   const card=el('article',undefined,'series'),cover=el('div',undefined,'cover '+s.key);
-  if(s.presentationOnly)cover.style.backgroundImage='linear-gradient(145deg,#674b29,#201825 65%,#090909)';
+  if(s.presentationOnly||s.neutralCover)cover.style.backgroundImage='linear-gradient(145deg,#674b29,#201825 65%,#090909)';
   cover.append(el('span',s.presentationOnly?'PRÉSENTATION':'SÉRIE ORIGINALE'),el('strong',s.name));card.append(cover);
   const info=el('div',undefined,'series-info');info.append(el('h3',s.name),el('p',s.genre+' · '+(items.length?items.length+' épisode(s)':'Présentation de la série')));
   if(s.description)info.append(el('p',s.description));
-  if(!s.presentationOnly)info.append(el('p','Visuel illustré de la série','artwork-note'));
-  else info.append(el('p','Les épisodes seront proposés ici après leur intégration au catalogue.'));
+  if(!s.presentationOnly&&!s.neutralCover)info.append(el('p','Visuel illustré de la série','artwork-note'));
+  else if(s.presentationOnly)info.append(el('p','Les épisodes seront proposés ici après leur intégration au catalogue.'));
   const list=el('div',undefined,'episode-list');
-  items.forEach(e=>{const details=episodeDescriptions[e.id];const b=btn('',()=>details?episodeDetails(e.id):owned.includes(e.id)?play(e.id):pendingFor(e.id)?returned(pendingFor(e.id).order_id):choose([e.id]),'ep');const thumb=el('span',undefined,'episode-thumb '+s.key);thumb.setAttribute('aria-hidden','true');b.append(thumb);b.append(el('span','Épisode '+e.number+(details&&details.title!=='Épisode '+e.number?' — '+details.title:'')),el('span',details?'Voir la fiche':owned.includes(e.id)?'▶ Lire':pendingFor(e.id)?'Vérifier':'500 FCFA'));b.disabled=startup;list.append(b)});
+  items.forEach(e=>{const details=episodeDescriptions[e.id];const b=btn('',()=>details?episodeDetails(e.id):owned.includes(e.id)?play(e.id):pendingFor(e.id)?returned(pendingFor(e.id).order_id):choose([e.id]),'ep');const thumb=el('span',undefined,'episode-thumb '+s.key);thumb.setAttribute('aria-hidden','true');b.append(thumb);b.append(el('span',s.film?'Voir le film':'Épisode '+e.number+(details&&details.title!=='Épisode '+e.number?' — '+details.title:'')),el('span',details?'Voir la fiche':owned.includes(e.id)?'▶ Lire':pendingFor(e.id)?'Vérifier':'500 FCFA'));b.disabled=startup;list.append(b)});
   info.append(list);card.append(info);$('catalog').append(card);
  }
  $('login').hidden=!!account;$('signup').hidden=!!account;$('logout').hidden=!account;
