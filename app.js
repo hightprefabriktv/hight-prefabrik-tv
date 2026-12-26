@@ -2,7 +2,7 @@
 // Aucune clé/API, aucun identifiant ou lien vidéo privé dans le navigateur.
 const $=id=>document.getElementById(id),modal=$('modal'),target=$('modalBody');
 const series=[
- {key:'alice',name:'L’Héritière Magicienne',count:6,genre:'Fantastique · Côte d’Ivoire'},
+ {key:'alice',name:'L’Héritière Magicienne',count:6,genre:'Fantastique · Magie · Aventure',description:'Alice découvre un pouvoir extraordinaire qui bouleverse sa vie. Entre secrets de famille, affrontements magiques et quête de ses origines, elle doit apprendre à maîtriser son don et affronter les forces qui menacent son avenir.'},
  {key:'soweto',name:'Les Rêves de Soweto',count:2,genre:'Série originale'},
  {key:'boris',name:'BORIS : L’Héritier Divin',count:1,genre:'Fantastique'},
  {key:'dieux',name:'Le Savoir des Dieux',count:1,genre:'Fantastique · Côte d’Ivoire'}
@@ -32,6 +32,15 @@ function show(title,desc){target.replaceChildren(el('h2',title));if(desc)target.
 function message(title,text){show(title,text);target.append(btn('Compris',()=>modal.close()));}
 function showError(e){message('Impossible de continuer',e.message||String(e));if(e.status===401&&enabled)target.append(btn('Se connecter',()=>auth('login'),'btn ghost'));}
 function waiting(button,task){return async()=>{if(button.disabled)return;button.disabled=true;try{await task()}catch(e){showError(e)}finally{button.disabled=false;}}}
+const episodeDescriptions={
+ 'alice-1':{title:'Le pouvoir s’éveille',season:1,description:'La vie d’Alice bascule lorsqu’un pouvoir mystérieux commence à se révéler. Ce premier chapitre ouvre les portes d’un monde de magie et de secrets, où ses origines prennent une importance insoupçonnée.'}
+};
+function episodeDetails(id){
+ const episode=catalog.find(e=>e.id===id),details=episodeDescriptions[id];if(!episode||!details)return;
+ show(episode.series+' — Saison '+details.season+' — Épisode '+episode.number);
+ target.append(el('h3',details.title),el('p',details.description),el('p','Production : HIGHT PREFABRIK TV'),el('p','Prix : '+fmt(prices[1])));
+ target.append(btn(owned.includes(id)?'▶ Lire l’épisode':pendingFor(id)?'Vérifier ma commande':'Choisir cet épisode',()=>owned.includes(id)?play(id):pendingFor(id)?returned(pendingFor(id).order_id):choose([id])));
+}
 function render(){
  $('catalog').replaceChildren();
  for(const s of series){
@@ -39,8 +48,9 @@ function render(){
   const card=el('article',undefined,'series'),cover=el('div',undefined,'cover '+s.key);
   cover.append(el('span','SÉRIE ORIGINALE'),el('strong',s.name));card.append(cover);
   const info=el('div',undefined,'series-info');info.append(el('h3',s.name),el('p',s.genre+' · '+items.length+' épisode(s)'));
+  if(s.description)info.append(el('p',s.description));
   const list=el('div',undefined,'episode-list');
-  items.forEach(e=>{const b=btn('',()=>owned.includes(e.id)?play(e.id):pendingFor(e.id)?returned(pendingFor(e.id).order_id):choose([e.id]),'ep');b.append(el('span','Épisode '+e.number),el('span',owned.includes(e.id)?'▶ Lire':pendingFor(e.id)?'Vérifier':'500 FCFA'));b.disabled=startup;list.append(b)});
+  items.forEach(e=>{const details=episodeDescriptions[e.id];const b=btn('',()=>details?episodeDetails(e.id):owned.includes(e.id)?play(e.id):pendingFor(e.id)?returned(pendingFor(e.id).order_id):choose([e.id]),'ep');b.append(el('span','Épisode '+e.number+(details?' — '+details.title:'')),el('span',details?'Voir la fiche':owned.includes(e.id)?'▶ Lire':pendingFor(e.id)?'Vérifier':'500 FCFA'));b.disabled=startup;list.append(b)});
   info.append(list);card.append(info);$('catalog').append(card);
  }
  $('login').hidden=!!account;$('signup').hidden=!!account;$('logout').hidden=!account;
