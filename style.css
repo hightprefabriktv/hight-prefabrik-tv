@@ -6,3 +6,16 @@
 dialog{width:min(94%,570px);max-height:90dvh;overflow:auto;background:#181510;color:#fff;border:1px solid #8d7038;border-radius:14px;padding:24px;box-shadow:0 20px 100px #000}dialog::backdrop{background:#000c}.dialog-head{display:flex;align-items:center;justify-content:space-between}.dialog-head .eyebrow{margin:0}.close{font-size:30px;color:white;background:none;border:0;line-height:1;padding:3px 7px}dialog h2{margin:12px 0;line-height:1.2;font-size:27px}dialog p{color:#ccc;margin:10px 0}.form label{display:block;font-size:13px;color:#ddd;margin:12px 0 3px}.form input{width:100%;border:1px solid #64512e;border-radius:6px;background:#0b0b0b;color:#fff;padding:11px}.form .btn{width:100%;margin-top:18px}.error{color:#ffd193!important;min-height:1em}.check-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #332d22}.check-row input{width:20px;height:20px;accent-color:var(--gold)}.entry{display:flex;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);gap:12px;font-size:14px}.entry .btn{font-size:12px}.player{width:100%;aspect-ratio:16/9;border:none;background:#000}.dialog-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 @media(max-width:950px){.series-grid,.price-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nav nav{display:none}.hero{gap:4%}}
 @media(max-width:600px){.nav{padding:12px 4%;gap:8px}.brand{font-size:14px;max-width:43%}.account{gap:5px}.account .btn{padding:9px 8px;font-size:12px}.hero{grid-template-columns:1fr;padding:40px 6% 32px;gap:24px}.hero h1{font-size:clamp(38px,9vw,55px)}.intro{font-size:16px}.hero-art{min-height:245px}.actions .btn{font-size:15px}.feature{margin-top:24px}.wrap{padding:24px 6%}.section-head{align-items:start}.section-head .meta{max-width:100px;text-align:right}.series-grid{grid-template-columns:1fr}.cover{height:210px}.cover strong{font-size:34px}.series-info{padding:17px}.price-grid{gap:9px}.price-grid article{padding:13px}.price{font-size:24px}.price-grid .btn{padding:9px;font-size:12px}.library-banner{display:block}.library-banner .btn{margin-top:12px}dialog{padding:18px}}
+
+/* Affiches originales et miniatures de série. */
+.cover,.cover.soweto,.cover.boris,.cover.dieux,.hero-art,.episode-thumb{--poster-position:0%;background-image:linear-gradient(0deg,rgba(0,0,0,.88),transparent 65%),url('/assets/series-posters.webp');background-size:100% 100%,400% auto;background-position:center,var(--poster-position) 25%;background-repeat:no-repeat}
+.cover.soweto,.episode-thumb.soweto{--poster-position:33.333333%}
+.cover.boris,.episode-thumb.boris{--poster-position:66.666667%}
+.cover.dieux,.episode-thumb.dieux{--poster-position:100%}
+.cover{height:300px}
+.hero-art{min-height:440px}
+.ep{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px}
+.episode-thumb{display:block;width:64px;height:76px;border-radius:5px;background-image:url('/assets/series-posters.webp');background-size:400% auto;background-position:var(--poster-position) 25%}
+.ep span:nth-child(2){min-width:0;overflow-wrap:anywhere}
+.artwork-note{font-size:10px!important;color:#9b9489!important}
+@media(max-width:600px){.cover{height:340px}.hero-art{min-height:360px}.ep{grid-template-columns:56px minmax(0,1fr) auto;gap:8px}.episode-thumb{width:56px;height:68px}.ep span:last-child{font-size:11px}}
