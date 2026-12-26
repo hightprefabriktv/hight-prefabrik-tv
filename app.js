@@ -3,9 +3,9 @@
 const $=id=>document.getElementById(id),modal=$('modal'),target=$('modalBody');
 const series=[
  {key:'alice',name:'L’Héritière Magicienne',count:6,genre:'Fantastique · Magie · Aventure',description:'Alice découvre un pouvoir extraordinaire qui bouleverse sa vie. Entre secrets de famille, affrontements magiques et quête de ses origines, elle doit apprendre à maîtriser son don et affronter les forces qui menacent son avenir.'},
- {key:'soweto',name:'Les Rêves de Soweto',count:2,genre:'Série originale'},
- {key:'boris',name:'BORIS : L’Héritier Divin',count:1,genre:'Fantastique'},
- {key:'dieux',name:'Le Savoir des Dieux',count:1,genre:'Fantastique · Côte d’Ivoire'}
+ {key:'soweto',name:'Les Rêves de Soweto',count:2,genre:'Série originale',description:"Les Rêves de Soweto est une série originale de HIGHT PREFABRIK TV. Découvrez ses épisodes et poursuivez l’histoire dans l’ordre du catalogue."},
+ {key:'boris',name:'BORIS : L’Héritier Divin',count:1,genre:'Fantastique',description:"Boris est au cœur d’une aventure fantastique placée sous le signe d’un héritage divin. Découvrez une série originale de HIGHT PREFABRIK TV, entre mystère et destinée."},
+ {key:'dieux',name:'Le Savoir des Dieux',count:1,genre:'Fantastique · Côte d’Ivoire',description:"JP Gavrah, un homme aisé d’Abidjan, est entraîné par des divinités dans un autre monde. Auprès d’une tribu de femmes, ses connaissances modernes prennent une valeur nouvelle : il doit apprendre à les transmettre pour aider cette communauté."}
 ];
 let catalog=series.flatMap(s=>Array.from({length:s.count},(_,i)=>({id:s.key+'-'+(i+1),series:s.name,number:i+1,title:s.name+' — Épisode '+(i+1)})));
 let enabled=false,account=null,owned=[],orders=[],pending=[],pendingIntent=null;
@@ -33,7 +33,16 @@ function message(title,text){show(title,text);target.append(btn('Compris',()=>mo
 function showError(e){message('Impossible de continuer',e.message||String(e));if(e.status===401&&enabled)target.append(btn('Se connecter',()=>auth('login'),'btn ghost'));}
 function waiting(button,task){return async()=>{if(button.disabled)return;button.disabled=true;try{await task()}catch(e){showError(e)}finally{button.disabled=false;}}}
 const episodeDescriptions={
- 'alice-1':{title:'Le pouvoir s’éveille',season:1,description:'La vie d’Alice bascule lorsqu’un pouvoir mystérieux commence à se révéler. Ce premier chapitre ouvre les portes d’un monde de magie et de secrets, où ses origines prennent une importance insoupçonnée.'}
+ 'alice-1':{title:'Le pouvoir s’éveille',season:1,description:'La vie d’Alice bascule lorsqu’un pouvoir mystérieux commence à se révéler. Ce premier chapitre ouvre les portes d’un monde de magie et de secrets, où ses origines prennent une importance insoupçonnée.'},
+ "alice-2":{"title":"Épisode 2","season":1,"description":"Retrouvez Alice et son univers de magie, de secrets de famille et de quête des origines. Poursuivez L’Héritière Magicienne avec le deuxième épisode de la saison 1."},
+ "alice-3":{"title":"Épisode 3","season":1,"description":"La magie et les origines d’Alice sont au cœur de L’Héritière Magicienne. Retrouvez cet univers fantastique dans le troisième épisode de la saison 1."},
+ "alice-4":{"title":"Épisode 4","season":1,"description":"Poursuivez l’aventure d’Alice, entre pouvoirs extraordinaires et liens familiaux. Le quatrième épisode vous invite à retrouver l’univers de L’Héritière Magicienne."},
+ "alice-5":{"title":"Épisode 5","season":1,"description":"Retrouvez Alice, ses pouvoirs et sa quête d’identité dans le cinquième épisode de la saison 1 de L’Héritière Magicienne."},
+ "alice-6":{"title":"Épisode 6","season":1,"description":"Découvrez le sixième épisode de L’Héritière Magicienne et retrouvez l’histoire d’Alice, dont le pouvoir extraordinaire est lié à ses origines et à sa famille."},
+ "soweto-1":{"title":"Épisode 1","season":1,"description":"Découvrez Les Rêves de Soweto avec ce premier épisode. Une production originale de HIGHT PREFABRIK TV, à retrouver dans votre catalogue de séries."},
+ "soweto-2":{"title":"Épisode 2","season":1,"description":"Poursuivez Les Rêves de Soweto avec ce deuxième épisode. Pour suivre l’histoire dans l’ordre, découvrez d’abord l’épisode 1."},
+ "boris-1":{"title":"Épisode 1","season":1,"description":"Entrez dans l’univers fantastique de Boris : L’Héritier Divin. Ce premier épisode vous invite à découvrir une aventure placée sous le signe du mystère et d’un héritage extraordinaire."},
+ "dieux-1":{"title":"Épisode 1","season":1,"description":"Découvrez JP Gavrah, un homme aisé d’Abidjan dont le destin est bouleversé par l’intervention de divinités. Le Savoir des Dieux ouvre une aventure où les connaissances modernes rencontrent un autre monde."}
 };
 function episodeDetails(id){
  const episode=catalog.find(e=>e.id===id),details=episodeDescriptions[id];if(!episode||!details)return;
@@ -51,7 +60,7 @@ function render(){
   if(s.description)info.append(el('p',s.description));
   info.append(el('p','Visuel illustré de la série','artwork-note'));
   const list=el('div',undefined,'episode-list');
-  items.forEach(e=>{const details=episodeDescriptions[e.id];const b=btn('',()=>details?episodeDetails(e.id):owned.includes(e.id)?play(e.id):pendingFor(e.id)?returned(pendingFor(e.id).order_id):choose([e.id]),'ep');const thumb=el('span',undefined,'episode-thumb '+s.key);thumb.setAttribute('aria-hidden','true');b.append(thumb);b.append(el('span','Épisode '+e.number+(details?' — '+details.title:'')),el('span',details?'Voir la fiche':owned.includes(e.id)?'▶ Lire':pendingFor(e.id)?'Vérifier':'500 FCFA'));b.disabled=startup;list.append(b)});
+  items.forEach(e=>{const details=episodeDescriptions[e.id];const b=btn('',()=>details?episodeDetails(e.id):owned.includes(e.id)?play(e.id):pendingFor(e.id)?returned(pendingFor(e.id).order_id):choose([e.id]),'ep');const thumb=el('span',undefined,'episode-thumb '+s.key);thumb.setAttribute('aria-hidden','true');b.append(thumb);b.append(el('span','Épisode '+e.number+(details&&details.title!=='Épisode '+e.number?' — '+details.title:'')),el('span',details?'Voir la fiche':owned.includes(e.id)?'▶ Lire':pendingFor(e.id)?'Vérifier':'500 FCFA'));b.disabled=startup;list.append(b)});
   info.append(list);card.append(info);$('catalog').append(card);
  }
  $('login').hidden=!!account;$('signup').hidden=!!account;$('logout').hidden=!account;
