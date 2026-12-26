@@ -2,10 +2,13 @@
 // Aucune clé/API, aucun identifiant ou lien vidéo privé dans le navigateur.
 const $=id=>document.getElementById(id),modal=$('modal'),target=$('modalBody');
 const series=[
- {key:'alice',name:'L’Héritière Magicienne',count:6,genre:'Fantastique · Magie · Aventure',description:'Alice découvre un pouvoir extraordinaire qui bouleverse sa vie. Entre secrets de famille, affrontements magiques et quête de ses origines, elle doit apprendre à maîtriser son don et affronter les forces qui menacent son avenir.'},
+ {key:'alice',name:'L’Héritière Magicienne',count:6,genre:'Fantastique · Magie · Aventure',description:"Alice s’éveille dans un temple mystérieux et découvre son appartenance à une lignée de magiciens. Entre l’académie, les tournois de l’arène et la forêt du Banco, elle explore les secrets de sa famille. Un médaillon la relie à sa grand-mère Adjoua, dont la disparition est au cœur de sa quête."},
  {key:'soweto',name:'Les Rêves de Soweto',count:2,genre:'Série originale',description:"Les Rêves de Soweto est une série originale de HIGHT PREFABRIK TV. Découvrez ses épisodes et poursuivez l’histoire dans l’ordre du catalogue."},
  {key:'boris',name:'BORIS : L’Héritier Divin',count:1,genre:'Fantastique',description:"Boris est au cœur d’une aventure fantastique placée sous le signe d’un héritage divin. Découvrez une série originale de HIGHT PREFABRIK TV, entre mystère et destinée."},
- {key:'dieux',name:'Le Savoir des Dieux',count:1,genre:'Fantastique · Côte d’Ivoire',description:"JP Gavrah, un homme aisé d’Abidjan, est entraîné par des divinités dans un autre monde. Auprès d’une tribu de femmes, ses connaissances modernes prennent une valeur nouvelle : il doit apprendre à les transmettre pour aider cette communauté."}
+ {key:'dieux',name:'Le Savoir des Dieux',count:1,genre:'Fantastique · Côte d’Ivoire',description:"JP Gavrah, un homme aisé d’Abidjan, est entraîné par des divinités dans un autre monde. Auprès d’une tribu de femmes, ses connaissances modernes prennent une valeur nouvelle : il doit apprendre à les transmettre pour aider cette communauté."},
+ {"key":"reina","name":"Un Million pour Reina","count":0,"genre":"Romance · Drame · Justice","presentationOnly":true,"description":"Reina, une jeune PDG, se déguise en mendiante pour tester la bonté de ses employés. Seul JP Gavrah lui tend la main, tandis que Tatiana et Hervé la méprisent. Sous une identité modeste, elle se rapproche de JP et de sa mère Christine. Entre sentiments, apparences et jalousies, la vérité menace de bouleverser leurs vies."},
+ {"key":"judith","name":"Judith","count":0,"genre":"Drame familial · Secrets · Justice","presentationOnly":true,"description":"Élevée au village par Mama Awa, Judith retrouve son père, le riche Angelo Gué Deh. Avec l’aide de Samuel Koné, un auditeur courageux, elle affronte Roly et l’homme d’affaires Désiré Bamba, qui menacent l’entreprise familiale. Un micro dissimulé dans un collier pourrait faire éclater la vérité."},
+ {"key":"sagajp","name":"La Saga JP Gavrah","count":0,"genre":"Aventure · Trésor · Mystère","presentationOnly":true,"description":"JP Gavrah, ancien voleur devenu mécanicien, fait équipe avec le collectionneur Angelo Gué Deh. Après avoir affronté Madame Koumba, une redoutable reine de la contrebande, ils suivent une carte vers une île mystérieuse. Entre Papa Léon, un vieil ermite, et le capitaine pirate Grand Tonton, leur quête du trésor devient une aventure périlleuse."}
 ];
 let catalog=series.flatMap(s=>Array.from({length:s.count},(_,i)=>({id:s.key+'-'+(i+1),series:s.name,number:i+1,title:s.name+' — Épisode '+(i+1)})));
 let enabled=false,account=null,owned=[],orders=[],pending=[],pendingIntent=null;
@@ -33,8 +36,8 @@ function message(title,text){show(title,text);target.append(btn('Compris',()=>mo
 function showError(e){message('Impossible de continuer',e.message||String(e));if(e.status===401&&enabled)target.append(btn('Se connecter',()=>auth('login'),'btn ghost'));}
 function waiting(button,task){return async()=>{if(button.disabled)return;button.disabled=true;try{await task()}catch(e){showError(e)}finally{button.disabled=false;}}}
 const episodeDescriptions={
- 'alice-1':{title:'Le pouvoir s’éveille',season:1,description:'La vie d’Alice bascule lorsqu’un pouvoir mystérieux commence à se révéler. Ce premier chapitre ouvre les portes d’un monde de magie et de secrets, où ses origines prennent une importance insoupçonnée.'},
- "alice-2":{"title":"Épisode 2","season":1,"description":"Retrouvez Alice et son univers de magie, de secrets de famille et de quête des origines. Poursuivez L’Héritière Magicienne avec le deuxième épisode de la saison 1."},
+ 'alice-1':{title:'Le pouvoir s’éveille',season:1,description:'Alice, une jeune femme ordinaire, s’éveille dans un temple mystérieux et découvre qu’elle descend d’une lignée de magiciens. Elle rejoint une académie et affronte un rival lors d’un tournoi dans l’arène. Son médaillon familial cache un secret lié à sa grand-mère disparue.'},
+ "alice-2":{"title":"La Suite — Les Gardiens du Banco","season":1,"description":"Alice découvre que sa mère est vivante, mais sa grand-mère Adjoua reste prisonnière. Étienne, un enfant français autrefois recueilli dans la forêt du Banco et devenu le fils adoptif d’Adjoua, s’est changé en ennemi. Après le sacrifice de son vieux maître, Alice reçoit un médaillon qui contient la voix de sa grand-mère. Dans la forêt, cinq Gardiens capables de devenir lion, panthère, buffle, hyène et éléphant affrontent le Gougnon, une créature géante de racines, de boue et d’ossements."},
  "alice-3":{"title":"Épisode 3","season":1,"description":"La magie et les origines d’Alice sont au cœur de L’Héritière Magicienne. Retrouvez cet univers fantastique dans le troisième épisode de la saison 1."},
  "alice-4":{"title":"Épisode 4","season":1,"description":"Poursuivez l’aventure d’Alice, entre pouvoirs extraordinaires et liens familiaux. Le quatrième épisode vous invite à retrouver l’univers de L’Héritière Magicienne."},
  "alice-5":{"title":"Épisode 5","season":1,"description":"Retrouvez Alice, ses pouvoirs et sa quête d’identité dans le cinquième épisode de la saison 1 de L’Héritière Magicienne."},
@@ -53,18 +56,20 @@ function episodeDetails(id){
 function render(){
  $('catalog').replaceChildren();
  for(const s of series){
-  const items=catalog.filter(e=>e.id.startsWith(s.key+'-'));if(!items.length)continue;
+  const items=catalog.filter(e=>e.id.startsWith(s.key+'-'));if(!items.length&&!s.presentationOnly)continue;
   const card=el('article',undefined,'series'),cover=el('div',undefined,'cover '+s.key);
-  cover.append(el('span','SÉRIE ORIGINALE'),el('strong',s.name));card.append(cover);
-  const info=el('div',undefined,'series-info');info.append(el('h3',s.name),el('p',s.genre+' · '+items.length+' épisode(s)'));
+  if(s.presentationOnly)cover.style.backgroundImage='linear-gradient(145deg,#674b29,#201825 65%,#090909)';
+  cover.append(el('span',s.presentationOnly?'PRÉSENTATION':'SÉRIE ORIGINALE'),el('strong',s.name));card.append(cover);
+  const info=el('div',undefined,'series-info');info.append(el('h3',s.name),el('p',s.genre+' · '+(items.length?items.length+' épisode(s)':'Présentation de la série')));
   if(s.description)info.append(el('p',s.description));
-  info.append(el('p','Visuel illustré de la série','artwork-note'));
+  if(!s.presentationOnly)info.append(el('p','Visuel illustré de la série','artwork-note'));
+  else info.append(el('p','Les épisodes seront proposés ici après leur intégration au catalogue.'));
   const list=el('div',undefined,'episode-list');
   items.forEach(e=>{const details=episodeDescriptions[e.id];const b=btn('',()=>details?episodeDetails(e.id):owned.includes(e.id)?play(e.id):pendingFor(e.id)?returned(pendingFor(e.id).order_id):choose([e.id]),'ep');const thumb=el('span',undefined,'episode-thumb '+s.key);thumb.setAttribute('aria-hidden','true');b.append(thumb);b.append(el('span','Épisode '+e.number+(details&&details.title!=='Épisode '+e.number?' — '+details.title:'')),el('span',details?'Voir la fiche':owned.includes(e.id)?'▶ Lire':pendingFor(e.id)?'Vérifier':'500 FCFA'));b.disabled=startup;list.append(b)});
   info.append(list);card.append(info);$('catalog').append(card);
  }
  $('login').hidden=!!account;$('signup').hidden=!!account;$('logout').hidden=!account;
- if($('catalogMeta'))$('catalogMeta').textContent=series.filter(s=>catalog.some(e=>e.id.startsWith(s.key+'-'))).length+' séries · '+catalog.length+' épisodes';
+ if($('catalogMeta'))$('catalogMeta').textContent=series.filter(s=>s.presentationOnly||catalog.some(e=>e.id.startsWith(s.key+'-'))).length+' séries · '+catalog.length+' épisodes';
  $('login').disabled=startup;$('signup').disabled=startup;
  $('notice').textContent=startup?'Chargement du catalogue…':serviceUnavailable?'Service temporairement indisponible. Aucun nouveau paiement ne sera lancé.':enabled?'Mode Sandbox · Essais réservés aux personnes autorisées. Aucun argent réel ne sera encaissé.':'Catalogue officiel · Paiements en préparation. Aucun paiement réel ne sera effectué.';
 }
