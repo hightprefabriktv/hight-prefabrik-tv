@@ -11,7 +11,8 @@ const series=[
  {"key":"sagajp","name":"La Saga JP Gavrah","count":0,"genre":"Aventure · Trésor · Mystère","presentationOnly":true,"description":"JP Gavrah, ancien voleur devenu mécanicien, fait équipe avec le collectionneur Angelo Gué Deh. Après avoir affronté Madame Koumba, une redoutable reine de la contrebande, ils suivent une carte vers une île mystérieuse. Entre Papa Léon, un vieil ermite, et le capitaine pirate Grand Tonton, leur quête du trésor devient une aventure périlleuse."},
  {"key":"cinquieme","name":"Le Cinquième Monde","count":1,"genre":"Production originale","neutralCover":true,"film":true,"description":"Découvrez « Le Cinquième Monde », une production HIGHT PREFABRIK TV. Le synopsis détaillé sera ajouté prochainement."},
  {"key":"train","name":"Le Train du Masque d’Or","count":1,"genre":"Production originale","neutralCover":true,"film":true,"description":"Découvrez « Le Train du Masque d’Or », une production HIGHT PREFABRIK TV. Le synopsis détaillé sera ajouté prochainement."},
- {"key":"royaume","name":"Le Royaume d’Or","count":1,"genre":"Production originale","neutralCover":true,"film":true,"description":"Découvrez « Le Royaume d’Or », une production HIGHT PREFABRIK TV. Le synopsis détaillé sera ajouté prochainement."}
+ {"key":"royaume","name":"Le Royaume d’Or","count":1,"genre":"Production originale","neutralCover":true,"film":true,"description":"Découvrez « Le Royaume d’Or », une production HIGHT PREFABRIK TV. Le synopsis détaillé sera ajouté prochainement."},
+ {"key":"coquille","name":"La Coquille d’Or","count":0,"genre":"Fantastique · Mystère · Aventure","film":true,"presentationOnly":true,"description":"Une mystérieuse coquille surgit dans la vie d’un homme à Abidjan. Entre une réception luxueuse, une créature aquatique retenue derrière une vitre et les eaux menaçantes de la lagune, une aventure fantastique se dessine."}
 ];
 let catalog=series.flatMap(s=>Array.from({length:s.count},(_,i)=>({id:s.key+'-'+(i+1),series:s.name,number:i+1,title:s.name+' — Épisode '+(i+1)})));
 let enabled=false,account=null,owned=[],orders=[],pending=[],pendingIntent=null;
@@ -38,9 +39,10 @@ function show(title,desc){target.replaceChildren(el('h2',title));if(desc)target.
 function message(title,text){show(title,text);target.append(btn('Compris',()=>modal.close()));}
 function showError(e){message('Impossible de continuer',e.message||String(e));if(e.status===401&&enabled)target.append(btn('Se connecter',()=>auth('login'),'btn ghost'));}
 function waiting(button,task){return async()=>{if(button.disabled)return;button.disabled=true;try{await task()}catch(e){showError(e)}finally{button.disabled=false;}}}
+const seriesImages={"reina":"/assets/reina.webp","judith":"/assets/judith.webp","dieux":"/assets/savoir-extrait.webp","coquille":"/assets/coquille.webp"};
 const episodeDescriptions={
  'alice-1':{title:'Le pouvoir s’éveille',season:1,description:'Alice, une jeune femme ordinaire, s’éveille dans un temple mystérieux et découvre qu’elle descend d’une lignée de magiciens. Elle rejoint une académie et affronte un rival lors d’un tournoi dans l’arène. Son médaillon familial cache un secret lié à sa grand-mère disparue.'},
- "alice-2":{"title":"La Suite — Les Gardiens du Banco","season":1,"description":"Alice découvre que sa mère est vivante, mais sa grand-mère Adjoua reste prisonnière. Étienne, un enfant français autrefois recueilli dans la forêt du Banco et devenu le fils adoptif d’Adjoua, s’est changé en ennemi. Après le sacrifice de son vieux maître, Alice reçoit un médaillon qui contient la voix de sa grand-mère. Dans la forêt, cinq Gardiens capables de devenir lion, panthère, buffle, hyène et éléphant affrontent le Gougnon, une créature géante de racines, de boue et d’ossements."},
+ "alice-2":{"title":"Épisode 2","season":1,"image":"/assets/alice-2.webp","duration":"1 min 28","description":"Guidée par son vieux maître, Alice poursuit son apprentissage dans un univers de magie et de mystères. Des yeux qui s’illuminent, une apparition lumineuse et une silhouette encapuchonnée auprès d’une enfant annoncent de nouveaux secrets à découvrir."},
  "alice-3":{"title":"Épisode 3","season":1,"description":"La magie et les origines d’Alice sont au cœur de L’Héritière Magicienne. Retrouvez cet univers fantastique dans le troisième épisode de la saison 1."},
  "alice-4":{"title":"Épisode 4","season":1,"description":"Poursuivez l’aventure d’Alice, entre pouvoirs extraordinaires et liens familiaux. Le quatrième épisode vous invite à retrouver l’univers de L’Héritière Magicienne."},
  "alice-5":{"title":"Épisode 5","season":1,"description":"Retrouvez Alice, ses pouvoirs et sa quête d’identité dans le cinquième épisode de la saison 1 de L’Héritière Magicienne."},
@@ -58,6 +60,7 @@ const episodeDescriptions={
 function episodeDetails(id){
  const episode=catalog.find(e=>e.id===id),details=episodeDescriptions[id];if(!episode||!details)return;
  show(details.film?episode.series:episode.series+' — Saison '+details.season+' — Épisode '+episode.number);
+ const photo=details.image||seriesImages[id.replace(/-\d+$/,'')];if(photo){const picture=el('img');picture.src=photo;picture.alt=details.title;picture.style.width='100%';picture.style.maxHeight='260px';picture.style.objectFit='contain';target.append(picture);}if(details.duration)target.append(el('p','Durée : '+details.duration));
  target.append(el('h3',details.title),el('p',details.description),el('p','Production : HIGHT PREFABRIK TV'),el('p','Prix : '+fmt(prices[1])));
  target.append(btn(owned.includes(id)?'▶ Lire l’épisode':pendingFor(id)?'Vérifier ma commande':'Choisir cet épisode',()=>owned.includes(id)?play(id):pendingFor(id)?returned(pendingFor(id).order_id):choose([id])));
 }
@@ -67,13 +70,15 @@ function render(){
   const items=catalog.filter(e=>e.id.startsWith(s.key+'-'));if(!items.length&&!s.presentationOnly)continue;
   const card=el('article',undefined,'series'),cover=el('div',undefined,'cover '+s.key);
   if(s.presentationOnly||s.neutralCover)cover.style.backgroundImage='linear-gradient(145deg,#674b29,#201825 65%,#090909)';
+  if(seriesImages[s.key]){cover.style.backgroundImage='linear-gradient(0deg,#000d,transparent 75%),url("'+seriesImages[s.key]+'")';cover.style.backgroundSize='100% 100%,cover';cover.style.backgroundPosition='center';}
   cover.append(el('span',s.presentationOnly?'PRÉSENTATION':'SÉRIE ORIGINALE'),el('strong',s.name));card.append(cover);
   const info=el('div',undefined,'series-info');info.append(el('h3',s.name),el('p',s.genre+' · '+(items.length?items.length+' épisode(s)':'Présentation de la série')));
   if(s.description)info.append(el('p',s.description));
-  if(!s.presentationOnly&&!s.neutralCover)info.append(el('p','Visuel illustré de la série','artwork-note'));
+  if(seriesImages[s.key])info.append(el('p','Image extraite de la vidéo fournie','artwork-note'));
+  else if(!s.presentationOnly&&!s.neutralCover)info.append(el('p','Visuel illustré de la série','artwork-note'));
   else if(s.presentationOnly)info.append(el('p','Les épisodes seront proposés ici après leur intégration au catalogue.'));
   const list=el('div',undefined,'episode-list');
-  items.forEach(e=>{const details=episodeDescriptions[e.id];const b=btn('',()=>details?episodeDetails(e.id):owned.includes(e.id)?play(e.id):pendingFor(e.id)?returned(pendingFor(e.id).order_id):choose([e.id]),'ep');const thumb=el('span',undefined,'episode-thumb '+s.key);thumb.setAttribute('aria-hidden','true');b.append(thumb);b.append(el('span',s.film?'Voir le film':'Épisode '+e.number+(details&&details.title!=='Épisode '+e.number?' — '+details.title:'')),el('span',details?'Voir la fiche':owned.includes(e.id)?'▶ Lire':pendingFor(e.id)?'Vérifier':'500 FCFA'));b.disabled=startup;list.append(b)});
+  items.forEach(e=>{const details=episodeDescriptions[e.id];const b=btn('',()=>details?episodeDetails(e.id):owned.includes(e.id)?play(e.id):pendingFor(e.id)?returned(pendingFor(e.id).order_id):choose([e.id]),'ep');const thumb=el('span',undefined,'episode-thumb '+s.key);thumb.setAttribute('aria-hidden','true');const photo=details?.image||seriesImages[s.key];if(photo){thumb.style.backgroundImage='url("'+photo+'")';thumb.style.backgroundSize='cover';thumb.style.backgroundPosition='center';}b.append(thumb);b.append(el('span',s.film?'Voir le film':'Épisode '+e.number+(details&&details.title!=='Épisode '+e.number?' — '+details.title:'')),el('span',details?'Voir la fiche':owned.includes(e.id)?'▶ Lire':pendingFor(e.id)?'Vérifier':'500 FCFA'));b.disabled=startup;list.append(b)});
   info.append(list);card.append(info);$('catalog').append(card);
  }
  $('login').hidden=!!account;$('signup').hidden=!!account;$('logout').hidden=!account;
